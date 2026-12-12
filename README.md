@@ -10,7 +10,7 @@ This is not yet the complete device ecosystem described in the product vision. N
 - The AI spend-reservation tables/functions are applied. Only the Supabase `service_role` can execute reserve/settle operations; anonymous and authenticated roles were queried and denied. No AI provider requests have been made by this build.
 - The dashboard's existing four connectivity probes are read-only. In this local environment the publishable key is not configured, so `/api/health` correctly returns HTTP 503 with four `configuration` states.
 - `npm ci` completed with zero reported npm audit findings. `npm run typecheck`, `npm test` (6 tests, including fail-closed API checks), and `npm run build` passed.
-- An existing Vercel project `perjarvis` is linked to this repository with root `dashboard/` and the two Supabase public variables. Its newest observed deployments were blocked because their Git commit author was not linked to a Vercel Git account; earlier deployments are Ready. This branch has not yet been deployed. No provider/service-role secrets are configured. No Android SDK, `adb`, or attached device is available; no APK was built and no physical hardware was inspected.
+- Existing Vercel project `perjarvis` is linked to this repository with root `dashboard/` and the two Supabase public variables. A private preview for this branch was created and is **QUEUED**: [deployment URL](https://perjarvis-3n20m4g3h-aliasgar-s-dev-team.vercel.app). It has not reached Ready, so its build and web behavior are not verified yet. The project has no provider/service-role secrets configured. Supabase Auth still points to localhost. No Android SDK, `adb`, or attached device is available; no APK was built and no physical hardware was inspected.
 
 ## Run locally
 

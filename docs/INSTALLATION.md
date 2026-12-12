@@ -25,7 +25,7 @@ Update the Site URL and explicit redirect allow-list only after the final deploy
 
 ## Vercel
 
-The connected Vercel account has an existing `perjarvis` project linked to this repository, with `dashboard/` as root and the Supabase public variables configured. Its latest deployments were blocked by an unrecognized Git commit author; older deployments are Ready. The current branch has not yet been deployed. After deployment, verify environment variables and Auth redirects:
+The connected Vercel account has an existing `perjarvis` project linked to this repository, with `dashboard/` as root and the Supabase public variables configured. Older deployments are Ready; a prior deployment was blocked because the commit author could not be linked to a Git account. This branch's private preview is currently **QUEUED**, not yet Ready: https://perjarvis-3n20m4g3h-aliasgar-s-dev-team.vercel.app. After it reaches Ready, verify environment variables and Auth redirects:
 
 1. Set root directory to `dashboard/`, framework to Next.js and region to `sin1` (Singapore).
 2. Add the two browser-safe Supabase variables for the target environment.
