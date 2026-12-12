@@ -44,7 +44,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENT_VERSION = "0.2.0"
+AGENT_VERSION = "0.3.0"
 BASE = Path(os.environ.get("PDX_HOME") or (Path.home() / "pdx"))
 CONFIG_PATH = BASE / "config.json"
 DEVICE_ID_PATH = BASE / "device_id"
@@ -53,6 +53,8 @@ QUEUE_PATH = BASE / "queue.jsonl"
 MANIFEST_PATH = BASE / "manifest.json"
 HEARTBEAT_LOG = BASE / "heartbeats.jsonl"
 SEQ_PATH = BASE / "seq"
+DEVICE_UUID_PATH = BASE / "device_uuid"
+DEVICE_TOKEN_PATH = BASE / "device_token"
 HEARTBEAT_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_SHARED = BASE / "shared"
 
@@ -224,7 +226,9 @@ def collect_status(cfg=None):
         "services": {"sshd_running": sshd_rc == 0},
         "shared_dir": str(shared_dir(cfg)),
         "backend_configured": bool(cfg.get("backend_url")),
-        "supported_operations": ["status", "heartbeat", "scan", "sync-lan", "sync-cloud", "queue"],
+        "enrolled_device_id": cfg.get("enrolled_device_id"),
+        "cloud_ready": bool(cfg.get("backend_url") and device_token(cfg)),
+        "supported_operations": ["status", "heartbeat", "enroll", "scan", "sync-lan", "sync-cloud", "queue"],
     }
 
 
@@ -276,9 +280,25 @@ def enqueue(events, kind, rel_path, sha, size):
 
 # ── commands ─────────────────────────────────────────────────────────────────
 
+def ensure_device_uuid():
+    if not DEVICE_UUID_PATH.exists():
+        BASE.mkdir(parents=True, exist_ok=True)
+        DEVICE_UUID_PATH.write_text(str(uuid.uuid4()) + "\n", encoding="utf-8")
+    return DEVICE_UUID_PATH.read_text().strip()
+
+
+def device_token(cfg=None):
+    if DEVICE_TOKEN_PATH.exists():
+        tok = DEVICE_TOKEN_PATH.read_text().strip()
+        if tok:
+            return tok
+    return ((cfg or load_config()).get("device_token") or "").strip()
+
+
 def cmd_init(args):
     BASE.mkdir(parents=True, exist_ok=True)
     shared_dir().mkdir(parents=True, exist_ok=True)
+    ensure_device_uuid()
     if not DEVICE_ID_PATH.exists():
         DEVICE_ID_PATH.write_text("pdx-" + uuid.uuid4().hex[:16] + "\n", encoding="utf-8")
     if not DEVICE_KEY_PATH.exists():
@@ -294,6 +314,8 @@ def cmd_init(args):
     cfg.setdefault("backend_url", "")
     cfg.setdefault("publishable_key", "")
     cfg.setdefault("device_token", "")
+    if getattr(args, "backend_url", ""):
+        cfg["backend_url"] = args.backend_url.rstrip("/")
     if args.name:
         cfg["device_name"] = args.name
     elif not cfg.get("device_name"):
@@ -358,22 +380,90 @@ def cmd_heartbeat(args):
     with HEARTBEAT_LOG.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps({"local_logged_at": now_iso(), "payload": payload}, ensure_ascii=False) + "\n")
     url = (cfg.get("backend_url") or "").rstrip("/")
-    if not url:
-        print("heartbeat stored LOCALLY only (backend not configured).")
+    token = device_token(cfg)
+    if not url or not token:
+        print("heartbeat stored LOCALLY only (backend_url/device_token not configured — enroll first).")
         print("  log: %s" % HEARTBEAT_LOG)
         return 2
-    headers = {}
-    if cfg.get("publishable_key"):
-        headers["apikey"] = cfg["publishable_key"]
-    if cfg.get("device_token"):
-        headers["Authorization"] = "Bearer " + cfg["device_token"]
-    # Proposed Session-1 endpoint (see API_CONTRACT_PROPOSAL.md): Edge Function.
-    status, text = http_json("POST", url + "/functions/v1/device-heartbeat", headers, payload)
-    print("heartbeat POST /functions/v1/device-heartbeat -> HTTP %s" % status)
+    # Ratified contract (docs/API_CONTRACT.md on main): POST /api/devices/heartbeat
+    # Strict minimal schema, per-device bearer only (never anon/publishable key).
+    # Rate limit server-side: 1 per 45s (watchdog cycle is 60s).
+    bat = payload.get("battery") or {}
+    pct = bat.get("percentage")
+    try:
+        pct = int(pct) if pct is not None else None
+        pct = max(0, min(100, pct)) if pct is not None else None
+    except Exception:
+        pct = None
+    home_storage = (payload.get("storage") or [{}])[0]
+    minimal = {
+        "batteryPercent": pct,
+        "storageFreeBytes": int(home_storage.get("free_mb") or 0) * 1048576,
+        "storageTotalBytes": int(home_storage.get("total_mb") or 0) * 1048576,
+        "memoryAvailableBytes": int((payload.get("memory") or {}).get("available_mb") or 0) * 1048576,
+        "memoryTotalBytes": int((payload.get("memory") or {}).get("total_mb") or 0) * 1048576,
+        "cpuArch": payload.get("cpu_abi") or "unknown",
+        "networkState": "wifi" if payload.get("ip") not in (None, "unknown") else "offline",
+        "osVersion": payload.get("os") or "",
+        "agentVersion": AGENT_VERSION,
+        "seq": payload.get("seq"),
+    }
+    headers = {"Authorization": "Bearer " + token}
+    status, text = http_json("POST", url + "/api/devices/heartbeat", headers, minimal)
+    print("heartbeat POST /api/devices/heartbeat -> HTTP %s" % status)
+    if status == 429:
+        print("rate-limited by server (45s) — local log kept, next cycle will retry.")
+        return 3
     if status < 0 or status >= 300:
-        print("FAILED (queued locally in heartbeats.jsonl): %s" % text[:300])
+        print("FAILED (local log kept): %s" % text[:300])
         return 1
     print("heartbeat accepted by backend.")
+    return 0
+
+
+def cmd_enroll(args):
+    """Pair with the dashboard: POST /api/devices/enroll (one-time code).
+
+    Stores the returned per-device token in ~/pdx/device_token (chmod 600).
+    The token is never printed. The Supabase service-role key stays server-side.
+    """
+    cfg = load_config()
+    base_url = (cfg.get("backend_url") or args.backend_url or "").rstrip("/")
+    if not base_url:
+        print("No backend_url configured. Set it first: python agent.py init --backend-url https://<dashboard-origin>")
+        return 2
+    code = (args.code or "").strip().upper()
+    body = {
+        "code": code,
+        "deviceKey": ensure_device_uuid(),
+        "deviceName": cfg.get("device_name") or getprop("ro.product.model"),
+        "osVersion": "Android %s" % getprop("ro.build.version.release"),
+        "agentVersion": AGENT_VERSION,
+    }
+    status, text = http_json("POST", base_url + "/api/devices/enroll", {}, body)
+    print("enroll POST /api/devices/enroll -> HTTP %s" % status)
+    if status < 200 or status >= 300:
+        print("enroll failed: %s" % text[:400])
+        return 1
+    try:
+        data = json.loads(text)
+        token = data["accessToken"]
+        enrolled_id = data["deviceId"]
+    except Exception:
+        print("enroll response malformed — token NOT stored.")
+        return 1
+    BASE.mkdir(parents=True, exist_ok=True)
+    DEVICE_TOKEN_PATH.write_text(token + "\n", encoding="utf-8")
+    try:
+        os.chmod(str(DEVICE_TOKEN_PATH), 0o600)
+    except Exception:
+        pass
+    cfg["backend_url"] = base_url
+    cfg["enrolled_device_id"] = enrolled_id
+    cfg.pop("device_token", None)
+    save_config(cfg)
+    print("enrolled OK. deviceId=%s (token stored in ~/pdx/device_token, mode 600)" % enrolled_id)
+    print("next: python ~/pdx/agent.py heartbeat")
     return 0
 
 
@@ -619,9 +709,10 @@ def cmd_watch(args):
 def main():
     parser = argparse.ArgumentParser(description="PDX device agent (Session 2).")
     sub = parser.add_subparsers(dest="command")
-    p = sub.add_parser("init"); p.add_argument("--name", default=""); p.add_argument("--shared-dir", default="")
+    p = sub.add_parser("init"); p.add_argument("--name", default=""); p.add_argument("--shared-dir", default=""); p.add_argument("--backend-url", default="")
     p = sub.add_parser("status"); p.add_argument("--json", action="store_true")
     sub.add_parser("heartbeat")
+    p = sub.add_parser("enroll"); p.add_argument("--code", required=True); p.add_argument("--backend-url", default="")
     sub.add_parser("scan")
     p = sub.add_parser("queue"); p.add_argument("--retry-failed", action="store_true")
     p = sub.add_parser("pull-peer"); p.add_argument("peer", help="user@host e.g. u0_a195@192.168.1.136")
@@ -630,7 +721,7 @@ def main():
     sub.add_parser("watch")
     args = parser.parse_args()
     dispatch = {
-        "init": cmd_init, "status": cmd_status, "heartbeat": cmd_heartbeat,
+        "init": cmd_init, "status": cmd_status, "heartbeat": cmd_heartbeat, "enroll": cmd_enroll,
         "scan": cmd_scan, "queue": cmd_queue, "pull-peer": cmd_pull_peer,
         "push-peer": cmd_push_peer, "sync-cloud": cmd_sync_cloud, "watch": cmd_watch,
     }

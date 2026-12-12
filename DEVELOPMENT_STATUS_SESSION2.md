@@ -14,11 +14,14 @@ merged by Session 1. Last updated: 2026-12-12 (live run).
 
 ## Blocked on Session 1 / user
 
-- [ ] Supabase project + schema/RLS/Edge Functions + Storage bucket.
-- [ ] Dashboard (Next.js/Vercel) showing real data.
-- [ ] Pairing flow issuing per-device tokens; then agent `config.json`
-      gets `backend_url` + publishable key + `device_token` per phone
-      (secret key never on phones).
+- [x] Supabase project + dashboard exist on main (PR #1 connectivity,
+      PR #2 Jarvis core + device APIs in code). Production health OK.
+- [ ] **Redeploy main to Vercel production** so `/api/devices/*` goes live
+      (currently 404 in prod; preview is SSO-gated) + confirm server-only
+      `SUPABASE_SERVICE_ROLE_KEY` env (enroll returns 503 without it).
+- [ ] Pairing: dashboard-issued 10-min codes → agent v0.3 `enroll`
+      (per-device token stored on phone only, secret key never on phones)
+      → first heartbeat visible in dashboard. Agent is ready; needs codes.
 - [ ] Jio box hardware/OS assessment (box currently offline).
 
 ## Readiness audit (2026-12-13)

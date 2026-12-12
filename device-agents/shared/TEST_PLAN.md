@@ -31,6 +31,8 @@ on the re-run.
 | 16 | Readiness audit: heartbeat continuity (unattended ~1h) | **PASS** | Redmi: 66 beats / 69 min, gaps 63–67s, zero >120s. Honor: max gap 104s (spanning its reboot), zero >120s. Proves watchdog+wake-lock survive idle/screen-off locally. Caveat: local heartbeat writes don't prove Wi-Fi reachability — PC-side SSH polling over a long idle window is still the network test (pending) |
 | 17 | Agent v0.2: seq/nonce + heartbeat rotation | **PASS** (seq/nonce live) | Seq increments verified PC + both phones (1→2), nonce unique per heartbeat, `agent_version` reports 0.2.0. Rotation at >5 MB implemented + compile-tested; not yet triggered live at size |
 
+| 18 | Agent v0.3 vs ratified device API (Session 1 `docs/API_CONTRACT.md`) | **CLIENT PASS / DEPLOY BLOCKED** | Enroll+heartbeat rebuilt to exact deployed schemas (UUID deviceKey, minimal heartbeat fields, per-device bearer, 45s rate limit). PC dummy enroll correctly shaped → production `https://perjarvis.vercel.app` returns **404** (device routes not in prod deployment yet; health 200 all checks OK). Preview deployment has routes but is Vercel-SSO protected (401) — not a phone API host per their OPERATIONS.md. Phones deployed v0.3 with backend_url set, `cloud_ready=false` until pairing. Unblock: redeploy main to production + service-role env, then dashboard pairing code per phone |
+
 ## Next test order
 
 1. Direct-plug Honor USB → debloat decision → settings lock-in
