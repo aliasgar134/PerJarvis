@@ -47,9 +47,12 @@ branches per owner, integrate by reviewed rebase, **never force-push
   pair phones or transfer files. No overlap with `device-agents/`;
   root `README.md` and `.gitignore` exist on both branches — resolve
   by union when integrating, arena README as base.
-- `session2/device-agents` (this branch, local commit `f0f49b8` +
-  sync helper): device agent, inspection, LAN sync tests. **Not pushed**
-  — user will signal when Session 1 / Jarvis-AI pushes settle.
+- `session2/device-agents` (this branch): device agent, inspection, LAN
+  sync tests. **Not pushed** — user will signal when Session 1 / Jarvis-AI
+  pushes settle. Rebased 2026-12-12 onto `origin/main` `6ac7e95`
+  (PR #1 merge of arena); README conflicts resolved arena-base + Session-2
+  section, `.gitignore` unioned, `.gitattributes` forces LF for phone
+  scripts. Branch is 3 commits ahead / 0 behind at time of writing.
 - Jarvis-coding AI: expected to push many times (branch unknown yet);
   re-run `sync-repo.ps1` to discover, inspect read-only, adjust.
 
