@@ -5,6 +5,7 @@ out/
 coverage/
 *.tsbuildinfo
 next-env.d.ts
+dashboard/AGENTS.md
 .env*
 !.env.example
 *.log
