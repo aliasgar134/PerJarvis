@@ -1,16 +1,15 @@
 # JARVIS — Personal Assistant Workspace
 
-JARVIS is the personalized assistant workspace in the existing PDX repository. The current build is a private, responsive Next.js dashboard backed by the existing Supabase project. It has real account sign-in, owner-scoped personal records, an explicitly approved memory manager, local reminders/notes/calendar entries, conversation history, an opt-in browser push-to-talk page, real heartbeat-based device display, and a protected provider router that is **off until explicit spend limits, model prices, and server secrets are configured**.
+JARVIS is the personalized assistant workspace in the existing PDX repository. The private Next.js dashboard is backed by Supabase and includes account sign-in, owner-scoped records, user-approved memory, planner items, conversation history, push-to-talk, heartbeat display, a non-billable mock provider, and optional local Ollama inference on the JARVIS server host. A universal Android companion starter and authenticated one-time pairing/heartbeat APIs are now in the working tree. Google OAuth routes support user-approved, read-only Calendar events and Gmail metadata, with application-encrypted tokens; they remain unavailable until Google OAuth configuration is supplied.
 
-This is not yet the complete device ecosystem described in the product vision. No Android companion, wake-word daemon, Jio set-top-box integration, Google Calendar OAuth, notification worker, file-transfer service, or device pairing/heartbeat agent exists in this checkout. Their UI does not make up connected readings or claim a queued operation succeeded. The exact gaps and safe next steps are in `docs/`.
+Remote AI providers are **hard-disabled by default**: new user defaults and global server daily/monthly limits are zero, no automatic paid fallback is implemented, and the server requires both user authorization and an administrator kill switch before remote dispatch. Mock mode makes no inference call. Ollama only targets fixed loopback on the JARVIS server; a Vercel deployment cannot reach a phone's local Ollama instance. The remaining ecosystem is not hardware-verified: no wake-word daemon, Jio set-top-box integration, file-transfer service, signed APK, or paired phone is present. Do not treat a placeholder or queued operation as a connected device or completed action.
 
 ## Verified status
 
-- Supabase project `perjarvis` was active/healthy on 12 Dec 2026 (Singapore region). Additive JARVIS migrations are applied; 19 user-data tables have RLS enabled and authenticated owner policies. The database contains no seeded device identities.
-- The AI spend-reservation tables/functions are applied. Only the Supabase `service_role` can execute reserve/settle operations; anonymous and authenticated roles were queried and denied. No AI provider requests have been made by this build.
+- Supabase project `perjarvis` is active/healthy in Singapore. The original dashboard migrations and the new safe-local-AI, device-pairing, and Google OAuth migrations are recorded as applied. The sensitive budget, pairing, device-token, and Google credential tables have RLS enabled and no `anon`/`authenticated` SELECT grants. No device identities or Google credentials were created.
+- Vercel now has `JARVIS_PAID_PROVIDERS_ENABLED=false`, daily/monthly global spend caps of `0`, and no provider secrets configured. The local code still enforces the user-level opt-in and both server-side caps before any remote API call. No AI provider requests were made.
 - The dashboard's existing four connectivity probes are read-only. In this local environment the publishable key is not configured, so `/api/health` correctly returns HTTP 503 with four `configuration` states.
-- `npm ci` completed with zero reported npm audit findings. `npm run typecheck`, `npm test` (6 tests, including fail-closed API checks), and `npm run build` passed.
-- Existing Vercel project `perjarvis` is linked to this repository with root `dashboard/` and the two Supabase public variables. A private preview for this branch was created and is **QUEUED**: [deployment URL](https://perjarvis-3n20m4g3h-aliasgar-s-dev-team.vercel.app). It has not reached Ready, so its build and web behavior are not verified yet. The project has no provider/service-role secrets configured. Supabase Auth still points to localhost. No Android SDK, `adb`, or attached device is available; no APK was built and no physical hardware was inspected.
+- `npm test` (10 tests), `npm run typecheck`, and `npm run build` pass locally. The latest Vercel deployment for this branch is **READY** at [the private branch preview](https://perjarvis-git-arena-ee574b8c-perjarvis-aliasgar-s-dev-team.vercel.app). Its Vercel build ran tests, verified all four live Supabase connectivity probes (database, auth, storage, realtime returned HTTP 200), then completed the production Next build. This verifies the Vercel build and cloud-service checks, not a signed-in browser flow. Newer `main` and `session2/device-agents` deployments are **BLOCKED** because their commit author (`session2@pdx.local`) is not linked to a Vercel Git account; no changes were made to those branches. The project has no provider/service-role secrets configured. Supabase Auth Site URL is the private branch preview, with localhost and deployment URLs also allow-listed; email confirmation remains required and the mailer/login flow was not tested with a user account. No Android SDK, `adb`, or attached device is available; no APK was built and no physical hardware was inspected.
 
 ## Run locally
 
@@ -28,41 +27,36 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.e
 npm run dev
 ```
 
-Open `http://localhost:3000`. Register with a valid email and a password of at least eight characters. Supabase currently requires email confirmation and has its Site URL set to `http://localhost:3000`; production sign-up links will not work until Supabase Auth's Site URL/redirect allowlist is changed to the real approved deployment URL. This must wait until a Vercel project/domain exists.
+Open `http://localhost:3000`. Register with a valid email and a password of at least eight characters. Supabase Auth's Site URL is currently the private branch preview; localhost is on the redirect allow-list for local testing. Email confirmation is required and outbound mail delivery has not yet been tested. Before production, choose the stable approved URL and update the Auth Site URL and exact redirect allow-list.
 
 ## Supabase and deployment
 
 Migrations are in `backend/supabase/migrations/` and were applied to the existing project through its authorized Supabase integration. New environments should apply them in timestamp order using the Supabase CLI; do not recreate the existing `pdx_connection_check` migration. The project was not given any fabricated hardware data.
 
-Vercel's intended project root is `dashboard/` (see `dashboard/vercel.json`). The connected Vercel account currently has no matching project. Create/link the intended Vercel project in Vercel, set its root directory to `dashboard`, and configure the appropriate environment variables from `.env.example` using encrypted server-only values. Then update the Supabase Auth URL allowlist. Do not deploy secrets through Git or place them in browser variables.
+The existing Vercel `perjarvis` project is linked to this repository with root `dashboard/`; the current branch preview is READY and private/SSO-protected. The newest `main` production and `session2/device-agents` preview deployments are BLOCKED because their commit author cannot be linked to a Vercel Git account. Resolve attribution for the approved production commit before considering production ready. Do not deploy secrets through Git or place them in browser variables.
 
-### AI providers are opt-in and disabled by default
+### AI provider policy
 
-For calls to work, a server operator must configure all of the following in the Vercel server environment:
+- **Mock** is a deterministic placeholder; it makes no model inference or provider request.
+- **Ollama** can run locally at `http://127.0.0.1:11434` on the JARVIS server host only. It is not an Android-host integration and a Vercel function cannot reach Ollama on a user's phone.
+- Remote providers (Gemini, Groq, OpenRouter, or administrator-configured OpenAI-compatible) are **off**. Current Vercel settings are `JARVIS_PAID_PROVIDERS_ENABLED=false`, `JARVIS_MAX_DAILY_SPEND_USD=0`, and `JARVIS_MAX_MONTHLY_SPEND_USD=0`; provider keys and a model rate card are absent. No automatic fallback exists.
 
-- `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or `JARVIS_OPENAI_API_KEY` for a provider;
-- `SUPABASE_SERVICE_ROLE_KEY` as a **server-only secret** (needed only by the atomically locked spend-reservation functions);
-- `JARVIS_MAX_DAILY_SPEND_USD` with a positive server-side ceiling; and
-- `JARVIS_MODEL_RATES_JSON` containing an explicit, current rate card for each enabled `provider:model` identifier.
-
-The signed-in user must also set a positive personal daily ceiling in Settings and add an enabled provider/model record. The router uses that record, validates the user JWT and conversation, reserves estimated spend atomically in Postgres before sending any request, caps output, settles usage, and returns provider errors without exposing secret values. If any required input is absent, it refuses to call a provider. Free tiers are not treated as guaranteed or unlimited. Keep rates current with your provider's published pricing; this is a user-managed price card, not an automatic quote. A provider could change rates without notice.
-
-Do not create a Vercel environment variable for any secret until a linked project has been verified. There is no cost incurred by the source code alone.
+Future remote inference requires both user opt-in and a separate administrator action: an enabled provider/model, explicit positive user daily/monthly limits, positive global daily/monthly ceilings, provider secrets in server-only environment variables, an exact current `provider:model` price card, `SUPABASE_SERVICE_ROLE_KEY`, and `JARVIS_PAID_PROVIDERS_ENABLED=true`. The server reserves worst-case spend against both caps atomically before any provider request and settles usage afterward. Missing, zero, invalid, or inconsistent configuration fails closed. Free-tier plans are not treated as guaranteed or incapable of charging. Do not enable paid inference without separate explicit authorization.
 
 ## Product pages
 
 - **Overview:** counts and recent items are derived from your own Supabase records; actual device online state is based on a fresh heartbeat (five-minute freshness window).
-- **Assistant:** persistent private conversations/messages; actual model call only when the route is fully configured.
+- **Assistant:** private history, deterministic Mock mode, and optional local Ollama routed only to the server loopback. Remote APIs (including free-tier offers that can cross into paid usage) require explicit user opt-in, positive user/server daily and monthly caps, exact model pricing, server secrets, the server kill switch, and protected atomic budget reservations. There is no automatic paid fallback.
 - **Voice:** manually activated browser Web Speech recognition and browser text-to-speech. Browser permissions are visible; there is no always-on microphone, stored audio, or wake-word listener.
-- **Devices:** user-owned registry and live heartbeat readings. “Request status” creates an auditable queued job; with no companion agent, it cannot be delivered or acknowledged.
+- **Devices:** owner-scoped registry and live heartbeats. A one-time pairing-code flow and Android companion source now exist, but enrollment requires the new server routes plus a server-only Supabase key. “Request status” remains queued; this companion does not execute commands.
 - **Memory:** explicitly saved, editable, disable-able, deletable memories. Context use is separately toggleable.
-- **Planner:** local reminders, notes and manual calendar entries persist in Supabase. No external calendar sync or scheduled notification delivery is running.
+- **Planner:** local reminders, notes and manual entries persist in Supabase. An optional read-only Google integration can load Calendar events and Gmail inbox headers only after OAuth is configured and the user presses a load button; no mailbox body or Calendar write scope is requested. No scheduled notification delivery is running.
 - **Skills:** configuration registry only. No arbitrary tools or executable plug-ins are installed.
-- **Settings:** personality, language, theme, memory context, user spend limit and model provider identifiers.
+- **Settings:** personality, language, theme, memory context, zero-by-default daily/monthly spend limits, explicit remote-provider authorization, and model routes. Paid fallback stays off.
 
 ## Database, backups, and security
 
-All exposed personal tables use RLS. The browser uses the Supabase publishable key and signed-in user JWT only. API credentials are not stored in personal tables. `jarvis_ai_budget_daily` and reservations have RLS enabled, are not granted to browser roles, and are written by server-only RPCs. Conversations are not silently promoted to long-term memory. Each device is owner-scoped; there is no guest device API.
+All personal tables use RLS. The browser uses the Supabase publishable key and signed-in user JWT only. Provider secrets and Google tokens are never stored in browser-visible tables; Google token bundles are application-encrypted at rest. AI daily/monthly ledgers and reservations plus device pairing codes/tokens and Google credentials have RLS enabled and no browser grants. Conversations are not silently promoted to long-term memory. Device enrollment/heartbeat APIs use one-time codes and hashed revocable credentials; there is no guest device API.
 
 Configure database and Storage backups in the Supabase dashboard for the retention your account supports, export important records, and test restoration before relying on this for important data. File attachments/storage buckets are not implemented yet, so the application currently uploads no files.
 

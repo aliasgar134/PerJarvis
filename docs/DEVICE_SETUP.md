@@ -1,27 +1,32 @@
-# Device setup status
+# Device setup and evidence
 
-> **Session 2 update (2026-12-12, merged):** on the Session-2 PC both
-> phones *were* inspected live and the agent deployed — see
-> `documentation/DEVICE_INSPECTION_2026-12-12.md`, `documentation/evidence/`
-> and `DEVELOPMENT_STATUS_SESSION2.md`. The "no device inspected" text
-> below was accurate for the Session-1/Jarvis PC at its time of writing.
-> Honor reboot auto-start is proven; cloud pairing still awaits the
-> device API described in `docs/API_CONTRACT.md`.
+> **Separate-session evidence (2026-12-12):** Session 2 reports live read-only inspection of the phones and deployment of its device agent. See `documentation/DEVICE_INSPECTION_2026-12-12.md`, `documentation/evidence/`, and `DEVELOPMENT_STATUS_SESSION2.md`. Its report states Honor reboot auto-start was verified; cloud pairing still depends on device API availability. This current workspace session had no device-control interface and did not independently repeat those checks.
 
-## Current evidence
+## Software now present in this branch
 
-This workspace has no Android SDK, `adb`, connected USB device, or ADB-visible network device. No physical Redmi 8A Dual, Redmi 5, Honor NEM-L22, or JMSC200A was inspected. The machine inventory in the project brief is treated as unverified. No application or setting on any phone or TV box has been changed.
+`android-companion/` contains one native Android app source targeting API 23+ for phone/tablet devices. It reads public Build fields (manufacturer/model, Android release and ABI), creates a random per-install ID, encrypts its bearer credential with Android Keystore, and submits a limited heartbeat using WorkManager. It asks for network access only. Its payload is battery percent, app-data filesystem free/total bytes, available/total memory, network type, ABI, Android release and agent version. No commands, screenshots, location, microphone, camera, contacts, installed apps, or file transfer are implemented.
 
-The dashboard's device registry is a real, private database feature, not a companion app. It supports owner-created records and displays heartbeats that actually exist. It does not pair, authenticate or communicate with phones today. Registering a phone only creates a record; no device keys are issued. Status requests create a queued record with no active delivery worker and cannot complete until a companion agent exists.
+The dashboard has a short-lived one-time pairing-code flow. The new backend issues hashed codes/tokens and heartbeat records, with token tables protected from browser roles. Pairing and heartbeat operations require these server routes to be deployed and a server-only `SUPABASE_SERVICE_ROLE_KEY`. No pairing code, device identity, or token was issued by this session. The separate Session-2 agent and this branch's companion should be treated as distinct implementations until their API protocol compatibility is explicitly reconciled.
 
-## Safe next steps for physical hardware
+## Build and local hardware status
 
-Before implementing a phone agent, inspect each device directly with the owner present and read-only first: model/build, Android API level, architecture, installed Termux/Termux:API versions, available storage, battery optimization and existing SSH/app configuration. Do not change settings or install packages without separate confirmation. Preserve the Redmi's existing personal apps/data/settings. Do not infer battery/RAM/network telemetry from its model.
+This workspace has no Android SDK, Gradle, `adb`, attached USB device, or ADB-visible network device. This session did not inspect physical Redmi 8A Dual, Redmi 5, Honor NEM-L22, or Jio JMSC200A hardware, build an APK, or install/change a setting. The separate-session evidence referenced above is not evidence that this branch's companion has been built, installed, or tested.
 
-A production device protocol should use one-time pairing codes exchanged out-of-band, unique revocable credentials, short-lived HTTPS requests, strict payload schemas, monotonic sequence/nonce protection, idempotent commands, command acknowledgements and minimal heartbeat data. Never expose ADB, SSH or a broker to the public internet. Commands must be a narrow allowlist, not arbitrary shell access.
+One source APK can target Android API 23+ generally; that is a compilation target, not verified compatibility with each model or OEM firmware. Android versions differ in battery optimization and background scheduling. WorkManager's 15-minute minimum is best-effort and may be delayed. Test one device at a time, retain existing apps/data/settings, and revoke the JARVIS node when retiring a phone.
 
-For Android 10 and Android 7 devices, background operation and current Play/API restrictions differ. Measure battery impact and test WorkManager/foreground-service behavior, reboot, network loss, battery saver and screen-off operation on each actual model. Do not claim reliable background microphone use; require explicit user foreground action and visible OS notification.
+## Pairing flow when deployment is ready
 
-## Jio JMSC200A
+1. Deploy the approved branch to an HTTPS origin reachable without a Vercel SSO gate; configure the server-only Supabase service-role key.
+2. Build the companion from `android-companion/README.md`, passing that approved HTTPS base URL. APK creation must run on an authorized Android build host.
+3. In the signed-in dashboard create a ten-minute pairing code. On each phone, install the same app and enter its one-time code. The app identifies its model and sends the first minimal heartbeat.
+4. Verify the exact device row and fresh heartbeat in the dashboard. A queued status request is not delivered; no command executor exists in this companion.
+5. To revoke, remove the device node in the dashboard; token storage cascades with deletion. Reinstalling creates a new app ID and requires a new pairing code.
 
-No physical Jio set-top box was available. Hardware/SoC, Android/JioOS release, CPU, RAM, storage, installation policy, remote-control support and ADB status are all unknown. Keep the device on its supported OS. Do not enable undocumented debugging, root, flash, remove system apps, contact/spoof provisioning systems, or bypass operator controls. Until authorized tests prove otherwise, support only a browser dashboard opened through normal user controls. Treat it as optional and never as a backend host or single point of failure.
+Per-device one-time pairing is an explicit owner action; automatic, silent enrollment is not safe. An installable APK and a reachable non-SSO host are still needed before this branch's companion flow is operational.
+
+## Target devices and safety boundary
+
+- **Redmi 8A Dual, Redmi 5, Honor NEM-L22:** candidate phones for the same app. Preserve personal apps/data/settings. Any additional inspection or test on these exact units must be performed with the owner present and device-side authorization; no root, bootloader changes, firmware flashes, debloating, factory reset, or replacement of user apps.
+- **Jio JMSC200A:** not supported by this Android companion and no direct integration is claimed. Keep vendor OS/operator controls intact. Until a documented, authorized Jio API is verified, use normal browser access through user-operated controls only. Do not access/spoof TR-069/ACS, bypass provisioning, enable undocumented root/debug, or disable OTA/security. The box must never become a required backend host.
+
+No claims of compatibility or synchronization are made for the Android companion in this branch. Read the referenced separate-session evidence for that work's claimed tests; do not conflate it with tests of this code.

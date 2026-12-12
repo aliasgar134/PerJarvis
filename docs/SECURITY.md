@@ -1,19 +1,21 @@
 # Security and permission model
 
-- Supabase Auth signs users in. Browser code uses only the project URL and publishable key. All user-owned records are protected by RLS. There is no service key in the dashboard bundle or provider configuration table.
-- The chat endpoint validates the JWT with Supabase Auth; parses a bounded JSON body; restricts model/provider to a user-configured enabled record; checks that the conversation belongs to the same user; accepts only user/assistant messages; rejects unknown tools; and sends a server-generated system prompt plus bounded, explicitly enabled memories.
-- Provider credentials are read from server environment only. Provider failures are sanitized. Requests have a timeout and output cap. No API key is returned from the provider-status endpoint.
-- Before any provider request, the code requires a positive user-configured daily limit, a positive server-side ceiling, server-only service-role access for the budget RPC, a configured provider secret, and an explicit model-rate card. Postgres serializes per-user/per-UTC-day spend reservations. Failed/timeout requests conservatively consume their reservation because a provider may have accepted the request. The price card is operator-maintained; inaccurate/outdated provider pricing remains a risk.
-- Admin budget tables have RLS on and no grants to browser roles. Budget RPC execute grants are only for `service_role`. Remote checks confirmed anonymous/authenticated execute=false, service_role execute=true.
-- Tool operations are not LLM-callable. “Request device status” is a fixed queued record only. A future executor must use allowlisted tools with argument validation, per-user permissions, target-device identity, timeout, audit log and human confirmation for sensitive actions.
-- Long-term memory is never inferred from chat. A user creates/edits/disables/deletes memory records; a separate toggle controls whether enabled memories are included in an AI call.
-- Voice recording is not continuous or uploaded. Browser speech recognition starts only after the user taps the microphone, and follows browser-level permission indicators. No wake word is present.
+- Supabase Auth signs users in. Browser code uses only the project URL and publishable key. Personal records use RLS. No service key, OAuth secret, encryption key, or provider key enters the dashboard bundle.
+- The chat endpoint validates the JWT, bounded body, enabled owner-configured model and conversation ownership, and only accepts user/assistant messages. Memories are bounded, explicitly saved context. Model output never invokes tools or shell commands.
+- **Remote AI dispatch is off.** Remote providers (even “free-tier” offers that could become billable) require both explicit user authorization and a server-side kill switch, positive daily and monthly user/global caps, a provider secret, an exact price card and service-only budget API. Vercel currently has the global flag false and caps zero; provider keys/rate card are absent. All missing/zero configuration fails closed before provider network access. There is no fallback. Mock mode is deterministic text and performs no model inference. Ollama is fixed to `127.0.0.1:11434` on the JARVIS server host to avoid arbitrary URL/SSRF configuration.
+- Future remote spend is estimated/reserved in separate daily and monthly locked ledgers before dispatch, then settled. Budget tables/RPCs have RLS and browser grants disabled; service-role-only procedure permissions were checked. Price cards are operator-maintained, so enabling later requires current vendor pricing review.
+- Pairing uses a one-use random code with short expiry, hash-at-rest, atomic consumption, hashed device bearer tokens, service-role-only storage, and revocation cascade. Heartbeats are schema-limited and throttled, with no command execution or file transfer. The companion stores its token encrypted with Android Keystore and has no microphone, camera, location, contacts, or shell permissions. No device has yet paired or been tested.
+- Google OAuth uses signed short-lived state, HTTPS fixed redirect URI, read-only Calendar and Gmail metadata scopes, and AES-GCM encrypted refresh/access tokens in a server-only RLS table. Calendar/inbox data is fetched only after the signed-in user presses a load button, is bounded to 20 event summaries or 10 header-only messages, and is not persisted. Disconnect deletes local tokens and requests provider revocation. Google client credentials are not configured; no personal content has been read.
+- Tool operations are not LLM-callable. “Request device status” remains a fixed queued record. No executor exists. Any future executor needs allowlisted tools, strict validation, per-user permission, device identity, timeout, audit and confirmation for sensitive actions.
+- Long-term memory is never inferred from chat. A user explicitly creates/edits/disables/deletes memory; context use is a separate setting.
+- Speech recognition is push-to-talk only, browser-permission controlled. No wake word, hidden recording, or audio retention/upload exists.
 
 ## Operational safeguards
 
-1. Never commit `.env.local`, provider API credentials or a Supabase service-role key.
-2. In Vercel, keep every secret server-only. Do not use `NEXT_PUBLIC_` for secrets.
-3. Keep signup redirect URLs narrow and current. Prefer MFA for Supabase/Vercel account owners.
-4. Review migrations, RLS and function grants after each schema change. Do not remove RLS to make an error disappear.
-5. Back up before schema changes and test a restore. Do not place phone backups or whole-device files in Storage.
-6. Treat user text/memories as untrusted prompt data. Never add shell execution or broad device operations to a model tool registry.
+1. Never commit `.env.local`, provider/API/OAuth credentials, signing keys, or a Supabase service-role key.
+2. Keep all credentials server-only. Do not use `NEXT_PUBLIC_` for secrets.
+3. Keep redirect URLs narrow and current. Prefer MFA for Supabase/Vercel/Google project owners.
+4. Review migration SQL, RLS and function grants before each schema change. Do not remove RLS to make errors disappear.
+5. Back up before schema changes and test restoration. Do not upload whole-device backups.
+6. Treat user text, email headers and memory as untrusted content. Never add arbitrary command execution or unrestricted device control.
+7. Never claim a build, pairing, mail read, Google consent, AI request or physical test succeeded unless the corresponding action was actually verified.
