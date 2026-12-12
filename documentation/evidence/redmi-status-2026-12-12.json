@@ -1,0 +1,49 @@
+﻿{
+  "device_id": "pdx-f694cc9cb4024bcc",
+  "device_name": "redmi8a",
+  "model": "Redmi 8A Dual",
+  "device_codename": "olivewood",
+  "os": "Android 10 (API 29)",
+  "cpu_abi": "armeabi-v7a",
+  "agent_version": "0.1.0",
+  "collected_at": "2026-12-12T23:05:40+05:30",
+  "ip": "192.168.1.110",
+  "uptime_seconds": null,
+  "loadavg": null,
+  "memory": {
+    "total_mb": 2871,
+    "available_mb": 918
+  },
+  "storage": [
+    {
+      "path": "/data/data/com.termux/files/home",
+      "total_mb": 51140,
+      "free_mb": 30337
+    },
+    {
+      "path": "/data/data/com.termux/files/home/ai/shared-link",
+      "total_mb": 30424,
+      "free_mb": 30412
+    }
+  ],
+  "battery": {
+    "percentage": 22,
+    "status": "CHARGING",
+    "plugged": "PLUGGED_USB",
+    "temperature_c": 33.2,
+    "health": "GOOD"
+  },
+  "services": {
+    "sshd_running": true
+  },
+  "shared_dir": "/data/data/com.termux/files/home/ai/shared-link",
+  "backend_configured": false,
+  "supported_operations": [
+    "status",
+    "heartbeat",
+    "scan",
+    "sync-lan",
+    "sync-cloud",
+    "queue"
+  ]
+}

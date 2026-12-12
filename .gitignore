@@ -1,3 +1,4 @@
+# Node / Next.js (Session 1)
 node_modules/
 .next/
 .vercel/
@@ -5,7 +6,20 @@ out/
 coverage/
 *.tsbuildinfo
 next-env.d.ts
+
+# Env and secrets — never commit (both sessions)
+*.env
 .env*
 !.env.example
 *.log
 .DS_Store
+keys.txt
+**/keys.env
+id_ed25519*
+**/device_key*
+**/device_token*
+**/heartbeats.jsonl
+**/queue.jsonl
+__pycache__/
+*.pyc
+backup-honor/

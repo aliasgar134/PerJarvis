@@ -1,0 +1,36 @@
+# PDX Device Agent — Test Plan & Results (Session 2)
+
+Agent: `agent.py` v0.1.0 (Termux, stdlib). Principle: a test only passes
+with evidence from the phone itself; untested = not claimed.
+
+## Results — 2026-12-12
+
+| # | Test | Result | Evidence |
+|---|---|---|---|
+| 1 | Agent logic on PC (init/scan/dedupe/queue) | **PASS** | 2nd scan enqueued 0 new events; queue persisted; `sync-cloud`/`heartbeat` exit 2 local-only (honest, no fake success) |
+| 2 | Deploy to Redmi + Honor (additive, existing services kept) | **PASS** | Identities created: Redmi `pdx-f694cc9cb4024bcc`, Honor `pdx-f91ae3c04aaf45a5`; SSH/`ai.py` still work |
+| 3 | Real telemetry both phones | **PASS** (1 known gap: Redmi uptime/load `null`, Android denies `/proc`) | `documentation/evidence/*-status-2026-12-12.json` |
+| 4 | Watch loop (heartbeat+scan cycles) | **PASS** | Honor `watch` 2 cycles completed, local heartbeat log written |
+| 5 | LAN sync Honor → Redmi hub SD | **PASS** | `pdx-sync-test.txt` sha256 `9b82a6d9…` identical on Honor and Redmi SD |
+| 6 | LAN sync Redmi SD → Honor | **PASS** | `pdx-from-redmi.txt` sha256 `28e6a482…` identical both sides, verified on Honor |
+| 7 | Dedupe (re-scan unchanged) | **PASS** | 0 new events on unchanged re-scans (PC + phones) |
+| 8 | Boot watchdog installed (sshd + agent cycle) | **PASS (installed/running)** | Honor PID started 23:05:17; Redmi started 23:05:53; `~/ai/boot.log` lines |
+| 9 | Cloud registration/heartbeat/file sync | **BLOCKED** | No Session-1 backend exists yet (no Supabase URL/keys anywhere in workspace) |
+| 10 | Reboot auto-start (Termux:Boot + EMUI/MIUI) | **PENDING** | Needs USB-ADB (`adb reboot`) — Honor USB currently offline via hub; direct-plug required |
+| 11 | Screen-off / Doze long-idle behaviour | **PENDING** | Wake-lock + battery whitelist applied; needs timed idle test |
+| 12 | Network-loss queue recovery (cloud) | **PENDING** | LAN queue shown persisting; cloud retry untestable until backend |
+| 13 | Conflict preservation | **CODE + design; live test pending** | Conflict path implemented (`.conflict-` copy, failed event); needs deliberate conflict test |
+| 14 | Honor high load (~31.5) root cause | **OPEN** | Pre-dates agent; Termux-visible processes idle; needs USB-ADB system `top` |
+
+Bugs found by tests and fixed in agent: manifest parse with SSH warning
+suffix; SCP tilde-path quoting (SFTP). Both covered by tests 5–6 passing
+on the re-run.
+
+## Next test order
+
+1. Direct-plug Honor USB → debloat decision → settings lock-in
+   (Wi-Fi-never-sleeps etc.) → **reboot test both phones** (test 10).
+2. Screen-off idle test (test 11): lock screens 2h, verify SSH + agent
+   heartbeat log continues, then record result per phone honestly.
+3. Conflict test (13).
+4. Cloud tests (9, 12) once Session 1 provides backend + pairing.

@@ -90,3 +90,27 @@ Both sessions share one repository. Before implementation, agree on the device A
 
 - **Session 1 — Integration:** Supabase, the Control Centre, shared contracts, Jio compatibility and end-to-end testing.
 - **Session 2 — Android:** One shared phone agent, local queues, telemetry, device configuration and physical phone tests.
+
+
+## Session 2 — Android device agents (branch `session2/device-agents`)
+
+**Session 2** owns the phone side: one shared Termux agent for Redmi
+(primary/hub) and Honor (worker), LAN sync, local queues and device
+testing. Status: `DEVELOPMENT_STATUS_SESSION2.md`. Inspection evidence:
+`documentation/DEVICE_INSPECTION_2026-12-12.md` + `documentation/evidence/`.
+
+- `device-agents/shared/agent.py` — stdlib-only Termux agent (identity,
+  telemetry, heartbeat, shared-folder scan + sha256 manifest, persistent
+  deduped sync queue, LAN hub pull/push, config-gated cloud sync).
+  Deployed and LAN-tested both directions on the real phones 2026-12-12.
+- `device-agents/shared/boot-server.sh` — Termux:Boot watchdog
+  (wake-lock + sshd + agent cycle).
+- `device-agents/shared/API_CONTRACT_PROPOSAL.md` — Session 2's proposed
+  device contract (pairing, heartbeat payload, sync events) for
+  Session 1 to ratify as `API_CONTRACT.md`. Until then agents run in
+  LAN/local mode and queue honestly — no fake cloud success.
+- `device-agents/shared/sync-repo.ps1` — fetch-first multi-pusher sync
+  check. Branches per owner; integrate by reviewed rebase; never
+  force-push `main`.
+
+The third phone joins later through the same agent + pairing flow.
