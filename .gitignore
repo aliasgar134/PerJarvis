@@ -29,3 +29,4 @@ dashboard/AGENTS.md
 jio-device/ali-launcher/build-manual/
 jio-device/ali-launcher/AliLauncher-debug.apk
 *.keystore
+*.idsig
