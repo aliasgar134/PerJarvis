@@ -27,9 +27,10 @@ Both phones: agent v0.2.0 with seq/nonce heartbeats + log rotation,
 watchdogs running, configs clean (no secrets on phones, backend empty
 until Session 1 device API), shared folders syncing LAN both ways.
 Heartbeat continuity proven unattended (see TEST_PLAN #16).
-Remaining before "fully ready": Redmi reboot proof + Wi-Fi-sleep
-policy (needs Redmi USB-ADB moment; Termux cannot set it on Android 10),
-PC-side long-idle network reachability test, cloud pairing (Session 1).
+Remaining before "fully ready": PC-side long-idle network reachability
+test, cloud pairing (Session 1). Redmi done 2026-12-13: Wi-Fi-never-sleeps
+set via ADB (persisted), reboot recovery proven after first unlock
+(FBE caveat — see TEST_PLAN #10).
 
 ## Pending device tests
 
@@ -37,7 +38,8 @@ PC-side long-idle network reachability test, cloud pairing (Session 1).
       DCIM backed up to PC then purged, settings verified after reboot.
 - [x] Honor reboot auto-start proof (watchdog → SSH+agent, zero taps).
       Wi-Fi ADB persist failed on EMUI 7; USB ADB returns (data cable).
-- [ ] Redmi reboot auto-start proof (needs Redmi USB; watchdog installed).
+- [x] Redmi reboot auto-start proof (2026-12-13; watchdog after first
+      unlock — FBE) + Wi-Fi-never-sleeps via ADB (persisted).
 - [ ] Screen-off/Doze/MIUI-EMUI kill long-idle test.
 - [ ] Honor load root-cause (post-reboot load decays 28→3.5; was
       accumulated system state, not user apps — monitor).
