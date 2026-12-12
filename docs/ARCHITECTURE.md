@@ -7,14 +7,14 @@
 - **Shared source of truth:** existing Supabase project `perjarvis`, Singapore region. Auth, PostgreSQL, RLS, Storage, and Realtime were healthy when last checked. Storage is not used for personal files; Realtime is used by the health probe only.
 - **Assistant providers:** Mock returns clearly labeled deterministic output; Ollama is restricted to `127.0.0.1:11434` on the JARVIS server. Remote Gemini/Groq/OpenRouter/OpenAI-compatible dispatch requires explicit per-user opt-in, a separate global server kill switch, daily and monthly positive caps, model prices, server secrets, and service-only atomic budget RPCs. Current server kill switch/caps are off/zero, so remote requests are blocked before provider dispatch. No fallback is present. The API reloads conversation history and memory preferences from owner-scoped records and writes usage telemetry server-side.
 - **Google integration:** OAuth code requests only Calendar read-only and Gmail metadata-only scopes; access tokens are encrypted server-side. User content routes are on-demand and return data transiently, not persisted. They remain unavailable until OAuth client, encryption/HMAC keys, redirect URI, service-role key and an approved reachable host are configured.
-- **Device API:** signed-in one-time code issuance, atomic device enrollment, hashed revocable token storage, and a schema-limited heartbeat route. No command executor, file sync, or notification worker exists. API deployment needs service-role credentials.
+- **Device API:** signed-in one-time code issuance, atomic device enrollment, hashed revocable token storage, and a schema-limited heartbeat route. A regular heartbeat fulfills fixed read-only status requests and updates their audit rows; no remote command executor, file sync, or notification worker exists. API deployment needs service-role credentials.
 - **Personal data:** accounts own records with RLS. Profiles/settings initialize on Supabase Auth user creation; the UI creates a settings row for an existing account if needed.
 
 ## Database domains
 
 Core tables cover profiles, settings, devices/capabilities/heartbeats, conversations/messages, memories, skills, permissions/executions, reminders, local calendar events, notes, activity, provider/model configuration/usage, sync jobs and notifications. Later migrations add the monthly AI ledger, secure pairing codes/device tokens, and encrypted Google credential storage. Sensitive server-only tables have RLS and no `anon` or `authenticated` SELECT grants. No user/device/OAuth records were seeded.
 
-A device appears in the dashboard after owner registration or successful one-time pairing. “Online” is computed from a real heartbeat no older than five minutes. “Request status” is only a queued audit record; no device receives it.
+A device appears in the dashboard after owner registration or successful one-time pairing. “Online” is computed from a real heartbeat no older than five minutes. “Request status” queues a fixed read-only request that is fulfilled by the next regular heartbeat; the dashboard refreshes while its Devices page remains open. It does not send commands to the device.
 
 ## Explicitly not operational
 

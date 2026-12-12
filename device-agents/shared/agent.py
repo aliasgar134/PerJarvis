@@ -24,7 +24,8 @@ Capabilities:
 Security rules (PDX spec):
   - Per-device identity + revocable device token (from pairing, Session 1).
   - The Supabase SECRET (service_role) key is NEVER stored on a phone.
-    Only the publishable key + per-device token are used, and only if set.
+    Dashboard device APIs use only the per-device bearer token; no Supabase
+    publishable key is needed on the device.
   - Only ~/pdx/shared is ever synced. Entire phone storage is never mirrored.
   - Conflicts are preserved as *.conflict-<eventid> copies, never overwritten.
 """
@@ -39,6 +40,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -350,6 +352,30 @@ def cmd_status(args):
     return 0
 
 
+def validated_backend_url(value):
+    """Accept HTTPS origins; permit plain HTTP only for explicit loopback dev."""
+    try:
+        parsed = urllib.parse.urlsplit((value or "").strip())
+        hostname = parsed.hostname
+        # Accessing .port also validates malformed port syntax.
+        _ = parsed.port
+    except (AttributeError, TypeError, ValueError):
+        return ""
+    if not hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        return ""
+    if parsed.scheme == "https":
+        return parsed.geturl().rstrip("/")
+    if parsed.scheme == "http" and hostname.lower() in ("localhost", "127.0.0.1", "::1"):
+        return parsed.geturl().rstrip("/")
+    return ""
+
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never forward pairing codes or bearer tokens to a redirect target."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def http_json(method, url, headers, body=None, timeout=60):
     data = json.dumps(body).encode("utf-8") if body is not None else None
     hdrs = {"User-Agent": "Mozilla/5.0 (Linux; Android; PDX-Agent/%s)" % AGENT_VERSION}
@@ -358,13 +384,27 @@ def http_json(method, url, headers, body=None, timeout=60):
         hdrs["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        opener = urllib.request.build_opener(NoRedirectHandler())
+        with opener.open(req, timeout=timeout) as resp:
             text = resp.read().decode("utf-8", "replace")
             return resp.status, text
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode("utf-8", "replace")
     except Exception as exc:
         return -1, str(exc)
+
+
+def mb_to_bytes(value, allow_zero=True):
+    """Convert a reported MiB value; represent missing/unreadable data as null."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        amount = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if amount < 0 or (amount == 0 and not allow_zero):
+        return None
+    return amount * 1048576
 
 
 def cmd_heartbeat(args):
@@ -379,11 +419,15 @@ def cmd_heartbeat(args):
         pass
     with HEARTBEAT_LOG.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps({"local_logged_at": now_iso(), "payload": payload}, ensure_ascii=False) + "\n")
-    url = (cfg.get("backend_url") or "").rstrip("/")
+    url = (cfg.get("backend_url") or "").strip()
     token = device_token(cfg)
     if not url or not token:
         print("heartbeat stored LOCALLY only (backend_url/device_token not configured — enroll first).")
         print("  log: %s" % HEARTBEAT_LOG)
+        return 2
+    url = validated_backend_url(url)
+    if not url:
+        print("heartbeat kept locally only: backend URL must use HTTPS (HTTP is allowed only for loopback development).")
         return 2
     # Ratified contract (docs/API_CONTRACT.md on main): POST /api/devices/heartbeat
     # Strict minimal schema, per-device bearer only (never anon/publishable key).
@@ -396,14 +440,16 @@ def cmd_heartbeat(args):
     except Exception:
         pct = None
     home_storage = (payload.get("storage") or [{}])[0]
+    memory = payload.get("memory") or {}
     minimal = {
         "batteryPercent": pct,
-        "storageFreeBytes": int(home_storage.get("free_mb") or 0) * 1048576,
-        "storageTotalBytes": int(home_storage.get("total_mb") or 0) * 1048576,
-        "memoryAvailableBytes": int((payload.get("memory") or {}).get("available_mb") or 0) * 1048576,
-        "memoryTotalBytes": int((payload.get("memory") or {}).get("total_mb") or 0) * 1048576,
+        "storageFreeBytes": mb_to_bytes(home_storage.get("free_mb")),
+        "storageTotalBytes": mb_to_bytes(home_storage.get("total_mb")),
+        "memoryAvailableBytes": mb_to_bytes(memory.get("available_mb"), allow_zero=False),
+        "memoryTotalBytes": mb_to_bytes(memory.get("total_mb"), allow_zero=False),
         "cpuArch": payload.get("cpu_abi") or "unknown",
-        "networkState": "wifi" if payload.get("ip") not in (None, "unknown") else "offline",
+        # A reachable IP does not prove Wi-Fi (it could be mobile data); report unknown absent an actual network-type probe.
+        "networkState": "unknown",
         "osVersion": payload.get("os") or "",
         "agentVersion": AGENT_VERSION,
         "seq": payload.get("seq"),
@@ -428,9 +474,10 @@ def cmd_enroll(args):
     The token is never printed. The Supabase service-role key stays server-side.
     """
     cfg = load_config()
-    base_url = (cfg.get("backend_url") or args.backend_url or "").rstrip("/")
+    configured_url = (cfg.get("backend_url") or args.backend_url or "").strip()
+    base_url = validated_backend_url(configured_url)
     if not base_url:
-        print("No backend_url configured. Set it first: python agent.py init --backend-url https://<dashboard-origin>")
+        print("Pairing requires an HTTPS backend URL (HTTP is allowed only for loopback development). Set it with agent.py init --backend-url https://<dashboard-origin>.")
         return 2
     code = (args.code or "").strip().upper()
     body = {
