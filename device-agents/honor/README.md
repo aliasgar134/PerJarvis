@@ -10,7 +10,9 @@
 - Open issue: system loadavg ≈31.5 pre-dating the agent; Termux-visible
   processes idle. Investigate via ADB `top` when direct-plugged — do not
   debloat blindly to chase it.
-- Cleanup: earlier "remove every app" instruction is **paused** under PDX
-  preserve-first rules. Prepared reversible path:
-  `../../phone-cluster/pc/debloat-honor-max.ps1` (disable-user only,
-  DCIM backed up to PC before any purge) — awaiting explicit approval.
+- Cleanup: **done 2026-12-12** (user approved, Honor only): 79 apps
+  disabled reversibly, DCIM backed up to PC (`phone-cluster/backup-honor/`)
+  then purged, settings locked. **Reboot auto-start proven** (watchdog
+  restarted SSH+agent untapped). Wi-Fi ADB persist does not survive EMUI 7
+  reboot — USB ADB returns while the data cable is plugged. Restore:
+  `../../phone-cluster/pc/debloat-honor-max.ps1 -Restore`.

@@ -23,14 +23,15 @@ merged by Session 1. Last updated: 2026-12-12 (live run).
 
 ## Pending device tests
 
-- [ ] Reboot auto-start proof both phones (needs Honor direct USB).
+- [x] Honor cleanup (approved, Honor only): 79 apps disabled reversibly,
+      DCIM backed up to PC then purged, settings verified after reboot.
+- [x] Honor reboot auto-start proof (watchdog → SSH+agent, zero taps).
+      Wi-Fi ADB persist failed on EMUI 7; USB ADB returns (data cable).
+- [ ] Redmi reboot auto-start proof (needs Redmi USB; watchdog installed).
 - [ ] Screen-off/Doze/MIUI-EMUI kill long-idle test.
-- [ ] Honor load ≈31 root-cause (system-side; needs ADB `top`).
+- [ ] Honor load root-cause (post-reboot load decays 28→3.5; was
+      accumulated system state, not user apps — monitor).
 - [ ] Deliberate conflict test; cloud offline-recovery test.
-- [ ] Honor cleanup decision: earlier "remove every app" request is
-      **paused** under PDX preserve-first rules; proposed reversible
-      disable-only path is prepared (`../phone-cluster/pc/debloat-honor-max.ps1`)
-      awaiting explicit re-approval.
 
 ## Multi-pusher coordination (updated 2026-12-12)
 

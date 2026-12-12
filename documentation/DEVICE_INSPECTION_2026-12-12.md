@@ -51,12 +51,17 @@ Likely EMUI system-side load (media/OTA/background system work on a
 2 GB device). Needs USB-ADB `top`/`dumpsys` when the Honor is direct-plugged.
 Do not chase it by deleting apps blindly.
 
-Honor cleanup status: **paused under PDX preserve-first rules.** Earlier
-request ("remove every app, server-only") conflicts with PDX Session-2
-rules (no destructive changes without approval; preserve working setup).
-Proposed safe path when approved: reversible `pm disable-user` of the
-prepared list in `../phone-cluster/pc/debloat-honor-max.ps1` (keeps
-Termux/F-Droid/system core), DCIM backed up to PC before any purge.
+Honor cleanup status: **DONE 2026-12-12 with explicit user approval**
+(Redmi untouched). Reversible `pm disable-user` on 79 apps (0 failed;
+Termux/F-Droid/system core kept), settings locked in and verified after
+reboot (stay_on=3, wifi_sleep_policy=2, screen 15s/brightness 30,
+animations 0, Termux battery-whitelisted). DCIM pulled to the PC first
+(44 files, ~695 MB in `phone-cluster/backup-honor/`, local only) then
+cleared on the phone; free space 3.2→4.0 GB. **Reboot test PASSED:**
+watchdog auto-started SSH+agent with no taps (see TEST_PLAN #10).
+Wi-Fi ADB persistence failed on EMUI 7 (`persist.adb.tcp.port` ignored
+after reboot) — USB ADB returns instead while the data cable is plugged.
+Restore anytime: `debloat-honor-max.ps1 -Restore`.
 
 ## Network / sync capability (both)
 

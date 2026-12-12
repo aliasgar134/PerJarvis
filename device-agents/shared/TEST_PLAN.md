@@ -16,7 +16,7 @@ with evidence from the phone itself; untested = not claimed.
 | 7 | Dedupe (re-scan unchanged) | **PASS** | 0 new events on unchanged re-scans (PC + phones) |
 | 8 | Boot watchdog installed (sshd + agent cycle) | **PASS (installed/running)** | Honor PID started 23:05:17; Redmi started 23:05:53; `~/ai/boot.log` lines |
 | 9 | Cloud registration/heartbeat/file sync | **BLOCKED** | No Session-1 backend exists yet (no Supabase URL/keys anywhere in workspace) |
-| 10 | Reboot auto-start (Termux:Boot + EMUI/MIUI) | **PENDING** | Needs USB-ADB (`adb reboot`) — Honor USB currently offline via hub; direct-plug required |
+| 10 | Reboot auto-start (Termux:Boot + EMUI/MIUI) | **PASS (Honor)** / PENDING (Redmi) | Honor rebooted 23:52:29 via ADB: SSH back with zero taps, uptime 57s at first probe, `boot.log` watchdog start 23:53:27, sshd restarted by watchdog 23:53:29, agent heartbeat 23:53:33. Redmi: same watchdog installed, reboot test still needs its USB. Wi-Fi ADB persist prop did **not** survive reboot on EMUI 7 (port closed); USB ADB returned automatically (charging cable is a data cable) |
 | 11 | Screen-off / Doze long-idle behaviour | **PENDING** | Wake-lock + battery whitelist applied; needs timed idle test |
 | 12 | Network-loss queue recovery (cloud) | **PENDING** | LAN queue shown persisting; cloud retry untestable until backend |
 | 13 | Conflict preservation | **CODE + design; live test pending** | Conflict path implemented (`.conflict-` copy, failed event); needs deliberate conflict test |
