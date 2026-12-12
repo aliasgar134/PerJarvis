@@ -46,7 +46,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENT_VERSION = "0.3.0"
+AGENT_VERSION = "0.3.1"
 BASE = Path(os.environ.get("PDX_HOME") or (Path.home() / "pdx"))
 CONFIG_PATH = BASE / "config.json"
 DEVICE_ID_PATH = BASE / "device_id"
@@ -383,6 +383,12 @@ def http_json(method, url, headers, body=None, timeout=60):
     if data:
         hdrs["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    # Force IPv4 (Session 2, Redmi/Android 10): urllib can pick an IPv6
+    # answer with no route (Errno 113) while IPv4/curl works. Scoped here.
+    _orig_gai = socket.getaddrinfo
+    def _ipv4_gai(host, port, family=0, socktype=0, proto=0, flags=0):
+        return _orig_gai(host, port, socket.AF_INET, socktype, proto, flags)
+    socket.getaddrinfo = _ipv4_gai
     try:
         opener = urllib.request.build_opener(NoRedirectHandler())
         with opener.open(req, timeout=timeout) as resp:
@@ -392,6 +398,8 @@ def http_json(method, url, headers, body=None, timeout=60):
         return exc.code, exc.read().decode("utf-8", "replace")
     except Exception as exc:
         return -1, str(exc)
+    finally:
+        socket.getaddrinfo = _orig_gai
 
 
 def mb_to_bytes(value, allow_zero=True):

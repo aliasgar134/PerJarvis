@@ -2,6 +2,8 @@
 
 Updated 2026-12-12 after PR #3 was merged into `main`. This is a record of the separate device session's reported work. The current software session did not independently access the phones; see `device-agents/shared/TEST_PLAN.md` and `documentation/evidence/` for the original evidence references.
 
+**Update 2026-12-13 (live enrollment run, owner-authorized):** production promoted from arena preview + `SUPABASE_SERVICE_ROLE_KEY` added (Vercel Production+Preview, Secret) + redeployed. Redmi (`5d54e881-9b74-4352-b872-8af21311906b`) and Honor (`9930d55c-e892-4e97-8019-896267c70669`) enrolled via protocol B, heartbeats accepted (200; 429 rate-limit observed once), dashboard shows both Online with real telemetry and `device.request_status` succeeded for both. Agent reconciled to v0.3.1 (Session-1 hardening + IPv4 fix) and redeployed. `GEMINI_API_KEY`/`GROK_API_KEY` also added to Vercel envs (values never exposed) + production redeployed; paid AI dispatch remains gated by Session-1 caps. Remaining: long-idle network test, cloud file sync (not in protocol B), third phone later.
+
 ## Implemented in the repository
 
 - `device-agents/shared/agent.py` v0.3: stdlib-only Termux agent with persistent device identity, SSH key support for LAN sync, minimal API enrollment/heartbeat, local heartbeat logs, shared-folder manifests and deduped queue, and LAN peer pull/push.
@@ -16,8 +18,8 @@ Updated 2026-12-12 after PR #3 was merged into `main`. This is a record of the s
 
 ## Remaining / blocked
 
-- **Cloud pairing and heartbeat:** the API implementation is in `main`, but the merge-triggered Vercel production deployment `dpl_F7ns27dWABNzf6KpdrdT4wm7Djkx` was canceled because production deployment was not authorized separately. The accessible production API state is not verified here. A service-role key is required server-side; it must never be placed on a phone. Deployment needs explicit owner authorization.
-- **Phone enrollment:** only after an approved HTTPS endpoint is live, generate a one-time code from the signed-in dashboard and enroll a device with its owner present. No code or token was issued by this workspace session.
+- **Cloud pairing and heartbeat:** DONE 2026-12-13 (see update above). Production enroll/heartbeat verified live with HTTP codes (enroll dummy 403, heartbeat no-token 401, pair no-auth 401, health 200).
+- **Phone enrollment:** DONE 2026-12-13 for Redmi + Honor with owner-present one-time codes. Tokens exist only hashed server-side + in phone `~/pdx/device_token` (0600); never in repos/chat.
 - **Long-idle and network reachability:** screen-off/Doze, OEM process-kill behavior, PC-side network polling, deliberate conflict preservation, and offline recovery need current device-side test runs. Do not infer Wi-Fi reachability from local heartbeat log continuity alone.
 - **Jio JMSC200A:** not supported by the Android app or agent. Hardware/OS assessment is pending an available device and a documented authorized integration; do not bypass operator controls.
 
