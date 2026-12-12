@@ -13,7 +13,7 @@ No candidate GitHub repository is vendored, cloned into the product, or built in
 | [Piper](https://github.com/OHF-Voice/piper1-gpl) | `main` · GPL-3.0 · 2026-12-12 | Not installed. GPL-3.0 and per-voice model licenses need a deliberate distribution review; current TTS uses browser voices. |
 | [Wyoming](https://github.com/OHF-Voice/wyoming) | `main` · MIT · 2026-11-30 | Not installed. No Wyoming-compatible voice host exists. |
 | [Home Assistant Core](https://github.com/home-assistant/core) | `dev` · Apache-2.0 · 2026-12-12 | Not installed. No always-on authorized home host or discovered integrations/devices; adding it would not make the unknown Jio box a host. |
-| [Home Assistant Android](https://github.com/home-assistant/android) | `main` · Apache-2.0 · 2026-12-12 | Not installed. No Android companion APK or Home Assistant backend. |
+| [Home Assistant Android](https://github.com/home-assistant/android) | `main` · Apache-2.0 · 2026-12-12 | Not adopted. The hand-authored Android companion source in this checkout does not bundle or derive from this project; no APK is built and no Home Assistant backend exists. |
 | [OpenVoiceOS](https://github.com/OpenVoiceOS/OpenVoiceOS) | `main` · no SPDX license reported · 2026-12-12 | Not installed; no useful value alongside the minimal browser speech UI and no voice host. License must be verified before redistribution. |
 | [OVOS Core](https://github.com/OpenVoiceOS/ovos-core) | `dev` · Apache-2.0 · 2026-12-09 | Not installed. Stateful autonomous assistant runtime is unnecessary without voice/device services. |
 | [LangGraph](https://github.com/langchain-ai/langgraph) | `main` · MIT · 2026-12-12 | Not installed. Current assistant has no graph state, multi-step workflow or tools. Avoid framework overhead until an actual orchestrated flow justifies it. |
@@ -44,3 +44,15 @@ Installed by the existing `dashboard/package.json` / lockfile, not copied from s
 | TypeScript | 5.9.3 | Apache-2.0 | Type checking/build. |
 
 `npm ci` completed with 0 npm audit findings on 12 Dec 2026. That is not a full supply-chain/security audit. Review the lockfile and run a fresh audit at release time.
+
+## Android companion build dependencies
+
+The native companion source in `android-companion/` is original project code; no Android assistant, model, or device-agent repository has been copied. The following build dependencies are pinned in Gradle files and are not yet downloaded or compiled in this sandbox:
+
+| Package | Version | Declared license | Role / modification |
+|---|---:|---|---|
+| Android Gradle Plugin | 8.9.2 | Apache-2.0 | Android application packaging; build-time only. |
+| Kotlin Android Gradle Plugin | 2.1.10 | Apache-2.0 | Kotlin compilation; build-time only. |
+| `androidx.work:work-runtime-ktx` | 2.10.1 | Apache-2.0 | Best-effort 15-minute heartbeat scheduling; no background microphone or command runner. |
+
+No Gradle wrapper, Android SDK, APK, signing key, or model weights are included. Verify current plugin/library notices and dependency advisories on the authorized build host before release.

@@ -1,40 +1,50 @@
 # API and data contract
 
+All app APIs use HTTPS in deployed environments, `Cache-Control: no-store`, strict size limits, and generic errors. No route executes shell commands or treats model output as an operation.
+
 ## Dashboard HTTP
 
 ### `GET /api/health`
-Runs the existing four read-only service probes (Postgres function, Auth settings, Storage bucket listing, Realtime temporary join). Returns `{ checkedAt, ok, durationMs, checks:[{service,state,durationMs}] }`, with HTTP 200 only when all pass; otherwise 503. No bucket names, raw errors or keys are returned. This does not indicate that any phone is online.
+Runs four existing read-only Supabase probes (database, Auth, Storage, Realtime). Returns HTTP 200 only when all pass; otherwise 503. No phone state is inferred from this endpoint.
 
 ### `GET /api/assistant/chat`
-Requires `Authorization: Bearer <Supabase access token>`. Returns only whether provider setup is available and a list of provider IDs with configured-key-presence booleans. Never returns secrets or model availability from a provider.
+Requires `Authorization: Bearer <Supabase access token>`. Returns non-secret readiness for Mock, local Ollama, and remote providers. The Ollama probe is a GET against fixed `127.0.0.1:11434`; it does not connect to a user's device. Remote provider availability stays false unless all server-side safety configuration is present. Readiness does not imply a model inference has run.
 
 ### `POST /api/assistant/chat`
-Requires a valid signed-in Supabase bearer token. JSON body:
+Requires a valid signed-in bearer token, enabled owner-scoped provider/model record and owner-scoped conversation. JSON body includes `provider`, `model`, `conversationId`, 1–30 user/assistant messages, optional personality and explicitly approved memories. Body limit 80 KB; each message max 12 KB; output capped. No tools are invoked.
 
-```json
-{
-  "provider": "groq",
-  "model": "operator-selected-model-id",
-  "conversationId": "user-owned-uuid",
-  "messages": [{"role":"user","content":"..."}],
-  "personality": "...",
-  "memories": ["user-approved context"],
-  "userDailyLimit": 0.5
-}
-```
+Provider behavior:
 
-The endpoint caps body/message/context sizes and output, validates provider/model membership and conversation ownership, and applies provider-specific adapters for Gemini or OpenAI-compatible APIs (Groq/OpenRouter/administrator-configured endpoint). The model ID is an operator/user setting; availability is not guaranteed. Only model responses are supported; no tools run. A success returns `content` and token/cost/latency metadata. Provider output and cost are estimated using the matching server price-card entry.
+- `mock`: deterministic “MOCK PROVIDER” output; no AI inference/provider call.
+- `ollama`: server-side request to the fixed loopback Ollama URL only, with tools disabled and output cap. The JARVIS host must run Ollama and contain the selected model.
+- `gemini`, `groq`, `openrouter`, `openai_compatible`: potentially billable remote APIs. Dispatch is rejected before any provider network request unless user `paid_provider_access` is true, server `JARVIS_PAID_PROVIDERS_ENABLED=true`, positive user/global daily and monthly caps exist, server secrets and exact model price exist, and the server-only Supabase budget key is present. The service reserves estimated worst-case spend atomically in both daily and monthly ledgers before dispatch. Provider errors settle the reservation conservatively. There is no automatic fallback.
 
-Configuration required for a paid request:
+Remote environment variables: `JARVIS_PAID_PROVIDERS_ENABLED` (false by default), `JARVIS_MAX_DAILY_SPEND_USD=0`, `JARVIS_MAX_MONTHLY_SPEND_USD=0`, `JARVIS_MODEL_RATES_JSON`, the selected provider secret, and `SUPABASE_SERVICE_ROLE_KEY`. Current Vercel paid switches and caps are false/zero; no provider secrets or price card are configured. Free-tier marketing does not bypass this block.
 
-- provider key: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or `JARVIS_OPENAI_API_KEY`;
-- `SUPABASE_SERVICE_ROLE_KEY` (server-only, budget reservation RPC only);
-- positive `JARVIS_MAX_DAILY_SPEND_USD`;
-- exact `provider:model` entry in `JARVIS_MODEL_RATES_JSON` with nonnegative `inputPerMillion` and `outputPerMillion` USD rates; and
-- positive matching user `settings.values.daily_ai_limit_usd`.
+## Device APIs
 
-The API reserves approximate worst-case spend in `jarvis_reserve_ai_budget` before contacting a provider and settles the reservation after the response; provider errors conservatively settle the reserved amount. There is no public unauthenticated device API, pairing route, heartbeat route, or completed command API in this version.
+### `POST /api/devices/pair`
+Requires a signed-in Supabase bearer token. Creates a high-entropy, one-time, ten-minute pairing code, stores only its SHA-256 hash, and limits code issuance to five per account per 15 minutes. The raw code is returned once to the owner. Requires the service-only Supabase key and device migrations.
 
-## Database IDs and ownership
+### `POST /api/devices/enroll`
+No normal account bearer token. Accepts the one-time code plus strict Android identity metadata. A service-only atomic RPC consumes the code once, creates an owner-scoped device node, and stores only a hash of a randomly generated device bearer token. Returns the plaintext token once to the companion. Invalid/expired/used codes are indistinguishable. Pairing requires HTTPS.
 
-All browser operations use `auth.uid()` via Supabase RLS. A device heartbeat can only be read/written through its owner’s device node policy. A message can only be read/written when both the message user and conversation owner equal the signed-in user. Do not use service-role access for ordinary CRUD.
+### `POST /api/devices/heartbeat`
+Requires the per-device bearer token (never the Supabase anon key). Verifies the token hash and active device; accepts only battery, storage/memory sizes, network enum, CPU ABI, Android release and agent version; rate limits one heartbeat per 45 seconds; writes only the minimal heartbeat; rejects revoked devices. No location, contacts, installed apps, microphone, commands, or file transfer are exposed. Deleting a device cascades token revocation. No command queue consumer exists.
+
+## Google OAuth and read-only data
+
+All user-facing routes below require a signed-in Supabase bearer token except the OAuth callback, which validates a ten-minute HMAC-signed, HttpOnly, Secure, SameSite=Lax state cookie bound to the user. Tokens are encrypted with an application AES-256-GCM key before they enter a service-role-only table.
+
+- `POST /api/integrations/google/authorize`: begins OAuth consent for `calendar.readonly`, `gmail.metadata`, `openid`, and verified email. Does not read Google content.
+- `GET /api/integrations/google/callback`: exchanges the user-approved code, checks returned scopes and account email, encrypts tokens and redirects to the app. Client ID/secret, fixed HTTPS redirect URI, token encryption key, state HMAC secret, and service-role key must be configured.
+- `GET /api/integrations/google/status`: reports connected/configured status and account email only; it does not fetch email or events.
+- `POST /api/integrations/google/calendar`: fetches at most 20 upcoming primary-calendar event summaries/start/end; read-only. Returned data is ephemeral and not persisted.
+- `POST /api/integrations/google/gmail`: fetches at most 10 inbox message headers (From/Subject/Date) with Gmail `metadata` format; no message bodies. Returned data is ephemeral and not persisted.
+- `DELETE /api/integrations/google/status`: requests provider revocation and deletes this user's locally encrypted token bundle.
+
+Google access occurs only after user OAuth consent and an explicit “load” button. The Arena connector credentials are not app OAuth credentials. No Google account or content has been connected/read by this implementation. Write scopes, sending mail, event creation, attachments, and background sync are not supported.
+
+## Database ownership
+
+The browser uses the Supabase publishable key and signed-in JWT only. `jarvis_ai_budget_monthly`, reservations, device pairing codes/tokens and Google credentials have RLS enabled and no browser grants. Server-only routines use Supabase service role after validating user/device identity. Provider/Google secrets are never placed in personal tables or browser code. Conversation history is not silently converted into long-term memory.

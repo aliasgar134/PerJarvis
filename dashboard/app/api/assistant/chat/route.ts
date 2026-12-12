@@ -1,25 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
+import { invokeNonBillable, paidProvidersEnabled, providerReadiness, PROVIDER_IDS, remoteKey, remoteProvider, serverDailyCap, serverMonthlyCap, type ProviderId } from '../../../../lib/assistant/providers.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
-const providers = ['gemini', 'groq', 'openrouter', 'openai_compatible'] as const;
-type Provider = typeof providers[number];
+const providers = PROVIDER_IDS;
+type Provider = ProviderId;
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type Rate = { inputPerMillion: number; outputPerMillion: number };
 
 function json(body: object, status = 200) { return Response.json(body, { status, headers: { 'Cache-Control': 'no-store, max-age=0' } }); }
 function safeError(message: string, status: number) { return json({ error: message }, status); }
 function serviceRoleKey() { return process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || ''; }
-function keyFor(provider: Provider) {
-  const names: Record<Provider, string | undefined> = {
-    gemini: process.env.GEMINI_API_KEY,
-    groq: process.env.GROQ_API_KEY,
-    openrouter: process.env.OPENROUTER_API_KEY,
-    openai_compatible: process.env.JARVIS_OPENAI_API_KEY,
-  };
-  return names[provider]?.trim() || '';
-}
+function keyFor(provider: Provider) { return remoteKey(provider); }
 function rates(): Record<string, Rate> {
   try {
     const parsed = JSON.parse(process.env.JARVIS_MODEL_RATES_JSON || '{}');
@@ -81,8 +74,8 @@ export async function GET(request: Request) {
   const client = createClient(url, publishable, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) return safeError('Your session is invalid. Sign in again.', 401);
-  const configured = providers.some(p => !!keyFor(p)) && !!serviceRoleKey() && Number(process.env.JARVIS_MAX_DAILY_SPEND_USD) > 0 && Object.keys(rates()).length > 0;
-  return json({ configured, providers: providers.map(provider => ({ provider, available: !!keyFor(provider) })) });
+  const readiness = await providerReadiness();
+  return json({ ...readiness, configured: readiness.providers.some(item => item.mode === 'remote' && item.available) });
 }
 
 export async function POST(request: Request) {
@@ -106,40 +99,59 @@ export async function POST(request: Request) {
   const messages = input as ChatMessage[];
   const last = messages[messages.length - 1];
   if (last.role !== 'user') return safeError('The latest message must be from you.', 400);
+  const { data: configuredModel, error: modelError } = await client.from('ai_providers').select('id').eq('user_id', userId).eq('provider', provider).eq('model', model).eq('enabled', true).maybeSingle();
+  if (modelError || !configuredModel) return safeError('That provider/model is not enabled in your account settings.', 403);
+  const { data: conversation, error: conversationError } = await client.from('conversations').select('id').eq('id', conversationId).eq('user_id', userId).maybeSingle();
+  if (conversationError || !conversation) return safeError('Conversation not found.', 404);
+
+  const { data: setting, error: settingError } = await client.from('settings').select('values').eq('user_id', userId).maybeSingle();
+  if (settingError || !setting) return safeError('Your JARVIS settings could not be verified.', 503);
+  const safeMemories = Array.isArray(body.memories) ? body.memories.filter((m: unknown): m is string => typeof m === 'string').slice(0, 20).map((m: string) => m.slice(0, 400)) : [];
+  const personality = typeof body.personality === 'string' ? body.personality.slice(0, 2500) : 'Calm, direct, helpful.';
+  const system = systemPrompt(personality, safeMemories);
+
+  // Mock and local Ollama are non-billable routes and bypass the paid-budget service entirely.
+  if (provider === 'mock' || provider === 'ollama') {
+    const started = Date.now();
+    try {
+      const answer = await invokeNonBillable(provider, model, messages, system);
+      return json({ content: answer.content, usage: { input_tokens: answer.inputTokens, output_tokens: answer.outputTokens, cost_usd: 0, latency_ms: Date.now() - started, mode: answer.mode, status: provider === 'mock' ? 'simulated' : 'succeeded' } });
+    } catch (error) {
+      return safeError(error instanceof Error ? error.message : 'The non-billable provider failed.', 503);
+    }
+  }
+
+  if (!remoteProvider(provider)) return safeError('Unsupported provider.', 400);
+  if (!paidProvidersEnabled() || setting.values.paid_provider_access !== true) return safeError('Remote providers are disabled. Turn on paid provider access explicitly and have an administrator enable the server safety switch before any remote request.', 403);
   const apiKey = keyFor(provider);
   if (!apiKey) return safeError(`No server-side API key is configured for ${provider}.`, 503);
   if (provider === 'openai_compatible') {
     try { const endpoint = new URL(process.env.JARVIS_OPENAI_COMPATIBLE_URL || ''); if (endpoint.protocol !== 'https:') throw new Error(); }
     catch { return safeError('The OpenAI-compatible HTTPS endpoint is not configured.', 503); }
   }
-  const { data: configuredModel, error: modelError } = await client.from('ai_providers').select('id').eq('user_id', userId).eq('provider', provider).eq('model', model).eq('enabled', true).maybeSingle();
-  if (modelError || !configuredModel) return safeError('That provider/model is not enabled in your account settings.', 403);
-  const { data: conversation, error: conversationError } = await client.from('conversations').select('id').eq('id', conversationId).eq('user_id', userId).maybeSingle();
-  if (conversationError || !conversation) return safeError('Conversation not found.', 404);
 
-  // Provider calls stay disabled unless a user limit, server limit, service-role budget
-  // reservation and explicit model price card are all configured.
-  const globalCap = Number(process.env.JARVIS_MAX_DAILY_SPEND_USD);
-  const userCap = Number(body.userDailyLimit);
+  // Remote API providers may incur charges even when advertised as free-tier.
+  // Keep them locked until both explicit user authorization and positive daily/monthly limits exist.
+  const globalDailyCap = serverDailyCap();
+  const globalMonthlyCap = serverMonthlyCap();
+  const userDailyCap = Number(setting.values.daily_ai_limit_usd);
+  const userMonthlyCap = Number(setting.values.monthly_ai_limit_usd);
   const rate = rates()[`${provider}:${model}`];
   const serviceKey = serviceRoleKey();
-  if (!Number.isFinite(globalCap) || globalCap <= 0 || !Number.isFinite(userCap) || userCap <= 0 || !isRate(rate) || !serviceKey) return safeError('AI is disabled until you set a positive personal limit and configure a server cap, service-only budget key, and explicit model price card.', 402);
-  const { data: setting, error: settingError } = await client.from('settings').select('values').eq('user_id', userId).maybeSingle();
-  const actualUserCap = Number(setting?.values?.daily_ai_limit_usd);
-  if (settingError || !Number.isFinite(actualUserCap) || actualUserCap <= 0 || actualUserCap !== userCap) return safeError('Save a positive daily AI spend limit in Settings before making a request.', 402);
-  const userBudget = Math.min(actualUserCap, globalCap);
-  const safeMemories = Array.isArray(body.memories) ? body.memories.filter((m: unknown): m is string => typeof m === 'string').slice(0, 30).map((m: string) => m.slice(0, 400)).slice(0, 20) : [];
-  const personality = typeof body.personality === 'string' ? body.personality.slice(0, 2500) : 'Calm, direct, helpful.';
-  const system = systemPrompt(personality, safeMemories);
+  if (!globalDailyCap || !globalMonthlyCap || !Number.isFinite(userDailyCap) || userDailyCap <= 0 || !Number.isFinite(userMonthlyCap) || userMonthlyCap <= 0 || !isRate(rate) || !serviceKey) return safeError('Remote AI is locked: positive user and server daily/monthly caps, a price card, and the protected budget service are required.', 402);
+  const userDailyBudget = Math.min(userDailyCap, globalDailyCap);
+  const userMonthlyBudget = Math.min(userMonthlyCap, globalMonthlyCap);
   const chars = messages.reduce((sum, m) => sum + m.content.length, 0) + system.length + 512;
-  // Reserve a conservative input estimate plus the full provider output cap before any call.
   const estimatedInput = Math.ceil(chars / 3.2);
   const estimatedCost = estimateCost(estimatedInput, 512, rate);
-  if (!Number.isFinite(estimatedCost) || estimatedCost > userBudget) return safeError('This request exceeds the configured daily spend limit.', 402);
+  if (!Number.isFinite(estimatedCost) || estimatedCost > Math.min(userDailyBudget, userMonthlyBudget)) return safeError('This request exceeds the configured daily or monthly spend limit.', 402);
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: reservationId, error: reserveError } = await admin.rpc('jarvis_reserve_ai_budget', { p_user_id: userId, p_amount: estimatedCost, p_user_limit: actualUserCap, p_global_limit: globalCap });
+  const { data: reservationId, error: reserveError } = await admin.rpc('jarvis_reserve_ai_budget', {
+    p_user_id: userId, p_amount: estimatedCost, p_user_daily_limit: userDailyCap, p_global_daily_limit: globalDailyCap,
+    p_user_monthly_limit: userMonthlyCap, p_global_monthly_limit: globalMonthlyCap,
+  });
   if (reserveError) return safeError('The protected AI budget service is unavailable. No provider request was sent.', 503);
-  if (!reservationId) return safeError('Daily spend limit reached. No provider request was sent.', 402);
+  if (!reservationId) return safeError('Daily or monthly spend limit reached. No provider request was sent.', 402);
 
   const started = Date.now();
   try {

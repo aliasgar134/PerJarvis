@@ -1,23 +1,25 @@
 # Architecture and current boundary
 
-## Running components
+## Running components and source
 
-- **Web UI/API:** `dashboard/`, Next.js 16 App Router + React 19 + TypeScript, hosted as a Vercel-ready project with `dashboard/` as project root. Uses browser PWA manifest and Supabase JS client.
-- **Shared source of truth:** existing Supabase project `perjarvis`, Singapore region. Auth, PostgreSQL, RLS, Storage service and Realtime service were healthy when checked. Storage is not yet used for user files; Realtime is used only by the existing health probe.
-- **API security:** `/api/health` exposes only sanitized service status/timing. `/api/assistant/chat` validates a signed-in user's bearer token, checks owner-owned conversation/provider configuration, never accepts tool execution, and uses server-only credentials. It requires a user cap, server cap, model price card and a server-only budget RPC to be configured. Provider output is limited to 512 generated tokens.
-- **Atomic spend controls:** `jarvis_ai_budget_daily` serializes concurrent reservations per user and UTC day. Budget functions are `SECURITY DEFINER`, fixed `search_path`, and executable only by `service_role`; `anon` and `authenticated` were verified not to execute them. The service-role key must exist only in Vercel server environment or a private local environment file.
-- **Personal data:** accounts own their data with RLS policies. `profiles` and `settings` are initialized when Supabase creates a new auth user. For any pre-existing account, the UI inserts its settings row using its own authenticated user ID.
+- **Dashboard/API source:** `dashboard/`, Next.js App Router + React + TypeScript. Existing Vercel project root is `dashboard/`; deployment of the current working tree still needs verification.
+- **Android source:** `android-companion/`, one small native app targeting API 23+. It uses Android Keystore for its per-device bearer token and WorkManager for best-effort heartbeats. No APK or hardware test has been produced.
+- **Shared source of truth:** existing Supabase project `perjarvis`, Singapore region. Auth, PostgreSQL, RLS, Storage, and Realtime were healthy when last checked. Storage is not used for personal files; Realtime is used by the health probe only.
+- **Assistant providers:** Mock returns clearly labeled deterministic output; Ollama is restricted to `127.0.0.1:11434` on the JARVIS server. Remote Gemini/Groq/OpenRouter/OpenAI-compatible dispatch requires explicit per-user opt-in, a separate global server kill switch, daily and monthly positive caps, model prices, server secrets, and service-only atomic budget RPCs. Current server kill switch/caps are off/zero, so remote requests are blocked before provider dispatch. No fallback is present.
+- **Google integration:** OAuth code requests only Calendar read-only and Gmail metadata-only scopes; access tokens are encrypted server-side. User content routes are on-demand and return data transiently, not persisted. They remain unavailable until OAuth client, encryption/HMAC keys, redirect URI, service-role key and an approved reachable host are configured.
+- **Device API:** signed-in one-time code issuance, atomic device enrollment, hashed revocable token storage, and a schema-limited heartbeat route. No command executor, file sync, or notification worker exists. API deployment needs service-role credentials.
+- **Personal data:** accounts own records with RLS. Profiles/settings initialize on Supabase Auth user creation; the UI creates a settings row for an existing account if needed.
 
 ## Database domains
 
-The first core migration defines profiles, settings, devices/capabilities/heartbeats, conversations/messages, memories, skills, permissions/executions, reminders, calendar events, notes, activity, provider/model configuration and usage, sync jobs and notifications. Every user-data table enables RLS and uses the user ID or a policy that proves ownership through its parent device/conversation. AI spend reservations live in server-only tables.
+Core tables cover profiles, settings, devices/capabilities/heartbeats, conversations/messages, memories, skills, permissions/executions, reminders, local calendar events, notes, activity, provider/model configuration/usage, sync jobs and notifications. Later migrations add the monthly AI ledger, secure pairing codes/device tokens, and encrypted Google credential storage. Sensitive server-only tables have RLS and no `anon` or `authenticated` SELECT grants. No user/device/OAuth records were seeded.
 
-No sample or mock records are seeded. A device appears only after the account owner registers it. “Online” is computed from a real heartbeat no older than five minutes; a recently stale heartbeat is labelled stale, otherwise offline/waiting. A queued status request is not a successful device action.
+A device appears in the dashboard after owner registration or successful one-time pairing. “Online” is computed from a real heartbeat no older than five minutes. “Request status” is only a queued audit record; no device receives it.
 
-## Explicitly not running
+## Explicitly not operational
 
-No Android companion/API, pairing endpoint, device credential, heartbeat publisher, command-delivery worker, offline phone queue, PDX file sync, notification scheduler, LangGraph agent, MCP server, Google OAuth callback, Google Calendar sync, external web search, Home Assistant host, local inference server, Jio box integration, wake-word detector or Android APK is present. The dashboard represents these limitations explicitly. The user must not rely on local reminders as alarms or on the registry as a connected-device view until those services exist.
+No built APK, physical device pairing/test, Jio JMSC200A integration, wake-word detector, phone command executor, arbitrary-shell tool, file transfer, push notification worker, external Google writes, email body access, or production OAuth consent exists. Local reminders are not alarms. The device registry must not be treated as proof of connected hardware. The Jio box remains limited to normal user-operated browser use until a supported integration is proven.
 
 ## Why there is no LangGraph/MCP service now
 
-The delivered backend handles a small, deterministic chat request with no tool calls or multi-step state transitions. Adding an agent framework would not improve the current feature and would increase privileges/complexity. The web endpoint is intentionally model-only; the skill list is not an execution mechanism. A future orchestrator should use typed allowlisted tools and explicit confirmation boundaries before it is connected to device actions.
+The assistant supports one bounded model response and no tool calls or multi-step orchestration. Adding a general agent framework would increase privileges without enabling a verified feature. Any future tool action should be a typed allowlisted adapter with strict input validation, explicit per-user permissions, audit logging, and confirmation for sensitive operations.

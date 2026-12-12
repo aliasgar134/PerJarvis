@@ -1,20 +1,22 @@
 # Operations and backup
 
-## Health
+## Health and release checks
 
-- Run `npm test`, `npm run typecheck`, and `npm run build` before a release.
-- `GET /api/health` checks Supabase service connectivity only. It is not a user login, RLS, device or AI check.
-- `GET /api/assistant/chat` (with a valid session) reports configured provider key presence only.
-- Check Supabase project health and Vercel function logs without copying bearer tokens or secrets into tickets.
+- Run `npm test`, `npm run typecheck`, and `npm run build` before a release. Build the Android app separately on an authorized Android SDK host; this sandbox has no SDK or Gradle.
+- `GET /api/health` checks Supabase service connectivity only. It is not a user login, RLS, device or AI proof.
+- `GET /api/assistant/chat` with a valid session reports Mock/local/remote readiness. It does not execute an AI request.
+- Check Supabase and Vercel status without copying bearer tokens or secrets into tickets. The private preview is SSO protected and is not a mobile API host.
 
 ## Backups
 
-The build does not configure Supabase retention/backup plans, download Storage objects, or verify point-in-time recovery. Choose backup retention in Supabase according to the account plan and sensitivity. Export personal notes/memories through a future export feature or via a protected user-scoped Postgres export. Test a restore into a disposable environment before relying on recovery. Attachments are not in use.
+The build does not configure Supabase retention/backup plans, download Storage objects, or verify point-in-time recovery. Choose backup retention in Supabase according to plan/sensitivity. Export personal data through a future approved export feature or a protected owner-scoped method. Test restore into a disposable environment. Attachments are not in use.
 
-## Cost
+## Cost controls
 
-Keep `JARVIS_MAX_DAILY_SPEND_USD` small initially. Obtain model-specific input/output rates from the vendor and set `JARVIS_MODEL_RATES_JSON` accurately. Add only the model IDs you intend to call. The API blocks requests without all limits and keys, reserves on a per-user/UTC-day Postgres lock and records usage. The route currently has a 512-token output cap. Provider pricing can change and user-maintained rates can be wrong; monitor provider billing separately. Do not treat a vendor free tier as a fixed price or availability guarantee.
+Current Vercel environment: `JARVIS_PAID_PROVIDERS_ENABLED=false`, daily cap `0`, monthly cap `0`; provider API secrets and price card are absent. Keep these values unchanged until separate explicit authorization. Mock makes no inference; Ollama is a local server-host route and may consume the host's electricity/resources but has no provider API charge. Remote “free-tier” models remain blocked because quotas and pricing may change.
+
+The server has per-user daily and monthly atomic budget ledgers for any future authorized remote provider use, with conservative reservation before dispatch and usage records. Enabling later requires user consent, server kill switch, positive per-user and global caps, service-role budget RPC access, selected provider secrets and current exact model rates. Monitor vendor billing independently; the price card is operator-maintained, not a guarantee.
 
 ## Changes and incident response
 
-Use additive migrations and verify RLS/policies/grants after deployment. If a provider key is exposed, rotate it at that provider and Vercel; do not try to erase it only from Git history. Revoke compromised device credentials once device pairing exists. The current system has no device credential issuance or revocation endpoint.
+Use additive migrations and verify RLS/policies/grants after deployment. If a provider or OAuth key is exposed, rotate/revoke it at the provider and Vercel; do not rely only on deleting it from Git. Remove a compromised device node to cascade its bearer-token revocation. Google disconnect deletes local encrypted tokens and requests provider revocation; inspect the UI result to see whether provider revocation was confirmed.
