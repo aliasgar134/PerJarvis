@@ -63,6 +63,23 @@ internal object DeviceApi {
         post("/api/devices/heartbeat", snapshot(context), token)
     }
 
+    // Reports the telemetry this companion can provide. Called once after a successful
+    // pairing so the dashboard can show per-device capabilities. Best-effort; failures are ignored.
+    fun reportCapabilities(context: Context) {
+        val body = JSONObject()
+            .put("capabilities", JSONObject()
+                .put("battery_reporting", true)
+                .put("storage_reporting", true)
+                .put("memory_reporting", true)
+                .put("network_reporting", true)
+                .put("background_heartbeat", true)
+                .put("secure_enrollment", true)
+                .put("notifications", false)
+                .put("file_transfer", true))
+        val token = SecureStore(context).token()
+        if (token != null) post("/api/devices/capabilities", body, token)
+    }
+
     fun snapshot(context: Context): JSONObject {
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         val battery = context.registerReceiver(null, filter)

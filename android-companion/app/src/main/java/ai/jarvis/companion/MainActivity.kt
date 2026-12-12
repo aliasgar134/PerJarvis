@@ -85,6 +85,7 @@ class MainActivity : Activity() {
                     status.text = "Paired successfully. Device ID: $id\nA minimal heartbeat will be attempted every 15 minutes when Android allows it."
                     scheduleHeartbeat()
                     pairButton.isEnabled = true
+                    Thread { try { DeviceApi.reportCapabilities(this@MainActivity) } catch (_: Exception) { /* best-effort */ } }.start()
                 }
             } catch (error: Exception) {
                 runOnUiThread {

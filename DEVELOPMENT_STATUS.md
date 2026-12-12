@@ -55,3 +55,51 @@ Last reviewed: 2026-12-12. This report describes code in the current repository 
 - `docs/INSTALLATION.md` — local, cloud, OAuth and companion setup prerequisites.
 - `docs/OPERATIONS.md` and `docs/SECURITY.md` — operational/cost/security policies.
 - `DEVELOPMENT_STATUS_SESSION2.md` and `device-agents/shared/TEST_PLAN.md` — separate Session-2 agent/device reports and evidence references.
+
+---
+
+## Addendum — 2026-12-12 (branch `arena/b492624a-perjarvis`)
+
+This addendum records work done on the principal software agent branch after the verified
+`main` commit `3302b0f`. It does **not** represent production deployment or physical-device
+verification; those still require separate owner authorization.
+
+### Inspected first
+- Fetched latest `origin/main` (still `3302b0f`); current branch is `arena/b492624a-perjarvis`.
+- Reviewed all migrations, API routes, lib modules, the Android companion, the Termux agent,
+  and all `docs/`. No uncommitted local changes were present and none were overwritten.
+
+### Completed / added this turn
+
+| Area | What changed | Testable here? |
+|---|---|---|
+| Device diagnostics | `lib/devices/diagnostics.ts` (status, battery trend, storage, network, anomalies, recommended action) + `GET /api/devices/diagnostics`. | ✅ unit + route-level tests |
+| Scheduled reminder delivery | `lib/reminders/due.ts`, migration `last_reminded_at`, SQL `jarvis_create_reminder_notifications()` (idempotent), `GET /api/reminders/due`, `POST/GET /api/cron/reminders`, Vercel Cron (`*/5 * * * *`), Supabase Edge Function `supabase/functions/reminder-delivery/`. | ✅ unit + route-level tests |
+| Cloud file transfer | Migration `file_transfers` + private `jarvis-files` Storage bucket + policies; `lib/files/storage.ts` (validation); `POST /api/files/upload` (signed URL), `GET /api/files`, `DELETE /api/files/[id]`. | ✅ unit + route-level tests |
+| Device recovery | SQL `jarvis_invalidate_device_tokens(p_device_id, p_user_id)` + `POST /api/devices/recover` (revokes tokens, keeps node, forces re-enroll). | ✅ route-level test |
+| Device capabilities | `lib/devices/capabilities.ts`; companion reports after pairing via `POST /api/devices/capabilities` (device bearer); owner `GET /api/devices/capabilities`. | ✅ unit + route-level tests |
+| Notifications | `GET /api/notifications` (notifications + due-reminder count). | ✅ route-level test |
+| Dashboard | Overview now shows "N due now" from already-loaded reminders. | ✅ typecheck/build |
+| Android companion | `DeviceApi.reportCapabilities()` + call after pairing; CI workflow `.github/workflows/build-android.yml` builds a debug APK artifact; `gradle/wrapper/gradle-wrapper.properties` (Gradle 8.11.1). | CI only (no SDK here) |
+| Coordination docs | `AGENT_COORDINATION.md`, `DEVICE_API_CONTRACT.md`, `ANDROID_INSTALLATION.md`, `JIO_INTEGRATION.md`, this addendum, `SECURITY_REPORT.md`. | n/a |
+
+### Verification in this workspace
+- `npm test`: **41 tests pass** (was 19; added reminders, diagnostics, files, capabilities,
+  security/API-integration suites).
+- `npm run typecheck`: passes.
+- `npm run build`: passes; new routes appear in the build manifest
+  (`/api/cron/reminders`, `/api/devices/{capabilities,diagnostics,recover}`, `/api/files`,
+  `/api/files/[id]`, `/api/files/upload`, `/api/notifications`, `/api/reminders/due`).
+- `python -m unittest` device-agent suite: **8 host-side tests pass** (unchanged).
+
+### Honest boundaries (unchanged)
+- **No APK built here** — no Android SDK/Gradle. The companion builds via the CI workflow;
+  release signing is an owner step. No physical phone was paired or tested from this branch.
+- **No production deployment** was performed; `SUPABASE_SERVICE_ROLE_KEY` and Google OAuth
+  secrets remain server-side-only and unconfigured here.
+- **Paid AI stays disabled** (daily/monthly caps $0, kill switch off, no provider secrets).
+- **Jio JMSC200A** remains unsupported; `JIO_INTEGRATION.md` documents the boundary.
+- Reminder "delivery" creates durable in-app notifications; external push/email is an
+  allow-listed webhook fan-out in the edge function only when explicitly configured.
+- DB migrations were authored and reviewed but **not applied** to production from this
+  workspace; apply via Supabase CLI in timestamp order before relying on the new routes.
