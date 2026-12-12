@@ -71,3 +71,26 @@ Configure database and Storage backups in the Supabase dashboard for the retenti
 - [Operations and backups](docs/OPERATIONS.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Third-party review](docs/THIRD_PARTY.md)
+
+
+## Session 2 — Android device agents (branch `session2/device-agents`)
+
+**Session 2** owns the phone side: one shared Termux agent for Redmi
+(primary/hub) and Honor (worker), LAN sync, local queues and device
+testing. Status: `DEVELOPMENT_STATUS_SESSION2.md`. Inspection evidence:
+`documentation/DEVICE_INSPECTION_2026-12-12.md` + `documentation/evidence/`.
+
+- `device-agents/shared/agent.py` — stdlib-only Termux agent (identity,
+  telemetry, heartbeat, shared-folder scan + sha256 manifest, persistent
+  deduped sync queue, LAN hub pull/push, config-gated cloud sync).
+  Deployed and LAN-tested both directions on the real phones 2026-12-12.
+  Honor cleanup + reboot auto-start proven 2026-12-12.
+- `device-agents/shared/boot-server.sh` — Termux:Boot watchdog
+  (wake-lock + sshd + agent cycle).
+- `device-agents/shared/API_CONTRACT_PROPOSAL.md` — Session 2's proposed
+  device contract for ratification; arena `docs/API_CONTRACT.md` currently
+  defines no device/pairing API, so agents stay in LAN/local queue mode
+  until Session 1 ships it (no fake cloud success).
+- `device-agents/shared/sync-repo.ps1` — fetch-first multi-pusher sync
+  check. Branches per owner; integrate by reviewed merge/rebase; never
+  force-push `main`.

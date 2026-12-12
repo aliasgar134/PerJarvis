@@ -1,0 +1,48 @@
+﻿{
+  "device_id": "pdx-f91ae3c04aaf45a5",
+  "device_name": "honor",
+  "model": "NEM-L22",
+  "device_codename": "HNNEM-H",
+  "os": "Android 7.0 (API 24)",
+  "cpu_abi": "arm64-v8a",
+  "agent_version": "0.1.0",
+  "collected_at": "2026-12-12T23:05:43+05:30",
+  "ip": "192.168.1.136",
+  "uptime_seconds": 32538,
+  "loadavg": [
+    31.33,
+    31.49,
+    31.62
+  ],
+  "memory": {
+    "total_mb": 1781,
+    "available_mb": 525
+  },
+  "storage": [
+    {
+      "path": "/data/data/com.termux/files/home",
+      "total_mb": 10710,
+      "free_mb": 3279
+    }
+  ],
+  "battery": {
+    "percentage": 79,
+    "status": "CHARGING",
+    "plugged": "PLUGGED_USB",
+    "temperature_c": 33.0,
+    "health": "GOOD"
+  },
+  "services": {
+    "sshd_running": true
+  },
+  "shared_dir": "/data/data/com.termux/files/home/pdx/shared",
+  "backend_configured": false,
+  "supported_operations": [
+    "status",
+    "heartbeat",
+    "scan",
+    "sync-lan",
+    "sync-cloud",
+    "queue"
+  ]
+}
