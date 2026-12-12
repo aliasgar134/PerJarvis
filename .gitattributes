@@ -9,3 +9,7 @@
 *.js text eol=lf
 *.sql text eol=lf
 *.toml text eol=lf
+*.java text eol=lf
+*.xml text eol=lf
+*.gradle text eol=lf
+*.properties text eol=lf

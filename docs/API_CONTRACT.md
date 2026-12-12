@@ -35,6 +35,19 @@ Configuration required for a paid request:
 
 The API reserves approximate worst-case spend in `jarvis_reserve_ai_budget` before contacting a provider and settles the reservation after the response; provider errors conservatively settle the reserved amount. There is no public unauthenticated device API, pairing route, heartbeat route, or completed command API in this version.
 
+### Device API (Session 1, ratified 2026-12-13)
+
+A per-device-token device API now exists in `backend/supabase/functions/`
+(`register-device`, `device-heartbeat`, `issue-signed-url`, `file-upsert`,
+`sync-report`) over the additive `pdx_*` tables from migration
+`20261213120000_pdx_device_pairing.sql`, reusing `device_nodes` /
+`device_heartbeats` / `sync_jobs`. It is not unauthenticated: pairing codes
+and per-device revocable tokens replace any user JWT on devices, and the
+service-role key stays server-side. Full contract, agent-side steps, and
+the live deployment checklist: [`PDX_DEVICE_API.md`](PDX_DEVICE_API.md).
+Until that migration + function deploy are applied to the live project,
+agents remain in the honest LAN/local-queue mode described above.
+
 ## Database IDs and ownership
 
 All browser operations use `auth.uid()` via Supabase RLS. A device heartbeat can only be read/written through its owner’s device node policy. A message can only be read/written when both the message user and conversation owner equal the signed-in user. Do not use service-role access for ordinary CRUD.
