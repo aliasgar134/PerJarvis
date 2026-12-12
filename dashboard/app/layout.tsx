@@ -3,8 +3,10 @@ import '@fontsource-variable/geist';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Network overview · PDX Control Centre',
-  description: 'Live connectivity checks for the Personal Device Ecosystem.',
+  title: 'JARVIS · Personal Assistant',
+  description: 'Your private personal assistant and device workspace.',
+  applicationName: 'JARVIS',
+  manifest: '/manifest.webmanifest',
   robots: { index: false, follow: false },
   icons: { icon: '/pdx.svg' },
 };
