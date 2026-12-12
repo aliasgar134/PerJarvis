@@ -10,6 +10,13 @@
 - Open issue: system loadavg ≈31.5 pre-dating the agent; Termux-visible
   processes idle. Investigate via ADB `top` when direct-plugged — do not
   debloat blindly to chase it.
+- Background lockdown (2026-12-13): Chrome, Play Store (vending) and
+  SwiftKey additionally disabled (reversible); F-Droid/Camera force-stopped
+  when idle. Running user processes are now only the Termux stack (+ essential
+  system core and Google TTS for voice — Android cannot run with literally
+  only Termux). Dark display: stay-awake-off, 7s screen timeout, brightness 10
+  (Android 7 has no `cmd wallpaper`; screen-off is the dark state, Termux
+  wake-lock keeps the server up). Verified: SSH/agent/TTS all work.
 - Cleanup: **done 2026-12-12** (user approved, Honor only): 79 apps
   disabled reversibly, DCIM backed up to PC (`phone-cluster/backup-honor/`)
   then purged, settings locked. **Reboot auto-start proven** (watchdog

@@ -26,6 +26,8 @@ Bugs found by tests and fixed in agent: manifest parse with SSH warning
 suffix; SCP tilde-path quoting (SFTP). Both covered by tests 5–6 passing
 on the re-run.
 
+| 15 | Honor background lockdown (dark, Termux-only user processes) | **PASS** | Chrome/vending/SwiftKey disabled — absent from `dumpsys activity processes`; F-Droid/Camera force-stopped idle; screen_off_timeout=7s, brightness=10, stay_on=0 (Android 7 has no wallpaper cmd — screen-off is the dark state); SSH/agent/TTS verified working after. Honest limit: essential system core + GMS/TTS processes always remain without root |
+
 ## Next test order
 
 1. Direct-plug Honor USB → debloat decision → settings lock-in
