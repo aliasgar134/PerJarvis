@@ -37,6 +37,8 @@ on the re-run.
 | 19 | Agent v0.3.1 reconciliation (Session-1 hardening + IPv4 fix) | **PASS** | Merged Session-1 `validated_backend_url`/no-redirect/nullable-sizes + networkState `unknown` with Session-2 IPv4-forced `getaddrinfo`. Host suite `test_agent.py`: 7/8 pass on Windows (1 failure is Windows chmod semantics; on-device token mode `-rw-------` verified). Both phones redeployed v0.3.1, heartbeat 200 (Redmi) / 429-then-cycle (Honor) |
 | 19b | AI secrets in Vercel env | **PASS (added, dispatch still gated)** | `GEMINI_API_KEY` + `GROK_API_KEY` added to Production+Preview via clipboard (values never exposed in chat/logs; length/format verified only) and production redeployed. Paid dispatch remains blocked by Session-1 caps/switches (false/0) by design |
 
+| 20 | Jio box (JMSC200A) protocol-B enroll + loop | **PASS (live)** | Adapted `PDX-Device/jio-device/agent/heartbeat.py` to B (branch `jio/protocol-b-heartbeat` @ `8e989f1`, not merged to PDX-Device main). Box enrolled `49fc018a-0a7a-4138-ace4-1233623d2059`, heartbeat HTTP 200, `--loop 60` verified beating after SSH disconnect (01:55:34 + 01:56:35). Dashboard Overview: 3 registered, 3 recently online. Reboot persistence NOT yet (Termux:Boot not installed on box; manual restart per cheat sheet) |
+
 ## Next test order
 
 1. ~~Production deployment + service credentials~~ DONE 2026-12-13 (promoted arena preview, added service-role env, redeployed; enroll verified live).
