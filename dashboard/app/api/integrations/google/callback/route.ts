@@ -38,8 +38,11 @@ export async function GET(request: Request) {
       body: new URLSearchParams({ code, client_id: config.clientId, client_secret: config.clientSecret, redirect_uri: config.redirectUri, grant_type: 'authorization_code' }),
     });
     const tokenData: any = await tokenResponse.json().catch(() => null);
-    if (!tokenResponse.ok || typeof tokenData?.access_token !== 'string' || typeof tokenData?.refresh_token !== 'string') return finish(config.redirectUri, 'error');
-    cleanupToken = tokenData.refresh_token;
+    cleanupToken = typeof tokenData?.refresh_token === 'string' ? tokenData.refresh_token : typeof tokenData?.access_token === 'string' ? tokenData.access_token : '';
+    if (!tokenResponse.ok || typeof tokenData?.access_token !== 'string' || typeof tokenData?.refresh_token !== 'string') {
+      await revokeBestEffort(cleanupToken);
+      return finish(config.redirectUri, 'error');
+    }
     const scopes = typeof tokenData.scope === 'string' ? tokenData.scope.split(/\s+/).filter(Boolean) : [];
     if (!GOOGLE_SCOPES.every(scope => scopes.includes(scope))) { await revokeBestEffort(cleanupToken); return finish(config.redirectUri, 'scope'); }
 
