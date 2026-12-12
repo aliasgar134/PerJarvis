@@ -2,14 +2,11 @@
 
 JARVIS is the personalized assistant workspace in the existing PDX repository. The private Next.js dashboard is backed by Supabase and includes account sign-in, owner-scoped records, user-approved memory, planner items, conversation history, push-to-talk, heartbeat display, a non-billable mock provider, and optional local Ollama inference on the JARVIS server host. A universal Android companion starter and authenticated one-time pairing/heartbeat APIs are now in the working tree. Google OAuth routes support user-approved, read-only Calendar events and Gmail metadata, with application-encrypted tokens; they remain unavailable until Google OAuth configuration is supplied.
 
-Remote AI providers are **hard-disabled by default**: new user defaults and global server daily/monthly limits are zero, no automatic paid fallback is implemented, and the server requires both user authorization and an administrator kill switch before remote dispatch. Mock mode makes no inference call. Ollama only targets fixed loopback on the JARVIS server; a Vercel deployment cannot reach a phone's local Ollama instance. The remaining ecosystem is not hardware-verified: no wake-word daemon, Jio set-top-box integration, file-transfer service, signed APK, or paired phone is present. Do not treat a placeholder or queued operation as a connected device or completed action.
+Remote AI providers are **hard-disabled by default**: new user defaults and global server daily/monthly limits are zero, no automatic paid fallback is implemented, and the server requires both user authorization and an administrator kill switch before remote dispatch. Mock mode makes no inference call. Ollama only targets fixed loopback on the JARVIS server; a Vercel deployment cannot reach a phone's local Ollama instance. The remaining ecosystem is not fully operational: no wake-word daemon, Jio set-top-box integration, dashboard cloud file-transfer service, signed APK, or dashboard-paired phone is present. Separate Session-2 Termux-agent tests are documented, but do not verify the native companion. Do not treat a placeholder or queued operation as a connected device or completed action.
 
-## Verified status
+## Current status
 
-- Supabase project `perjarvis` is active/healthy in Singapore. The original dashboard migrations and the new safe-local-AI, device-pairing, and Google OAuth migrations are recorded as applied. The sensitive budget, pairing, device-token, and Google credential tables have RLS enabled and no `anon`/`authenticated` SELECT grants. No device identities or Google credentials were created.
-- Vercel now has `JARVIS_PAID_PROVIDERS_ENABLED=false`, daily/monthly global spend caps of `0`, and no provider secrets configured. The local code still enforces the user-level opt-in and both server-side caps before any remote API call. No AI provider requests were made.
-- The dashboard's existing four connectivity probes are read-only. In this local environment the publishable key is not configured, so `/api/health` correctly returns HTTP 503 with four `configuration` states.
-- `npm test` (15 tests), `npm run typecheck`, and `npm run build` pass locally. The merged PR's Vercel preview checks passed, including live Supabase connectivity. That verifies the tested preview build and cloud-service checks, not a signed-in browser flow. Follow-up PR #3 is pushed and its Vercel preview check passed; it is not production deployed. Merging PR #2 automatically started a production build, which was canceled before becoming ready because production deployment was not separately authorized. The prior production deployment remains in place. The project has no AI-provider or service-role secrets configured. Supabase Auth Site URL is the private branch preview, with localhost and deployment URLs also allow-listed; email confirmation remains required and the mailer/login flow was not tested with a user account. This workspace has no Android SDK, `adb`, or attached device. The universal companion in this branch has no APK or device test; separate Session-2 Termux-agent inspection evidence is documented but does not test this companion.
+See [`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md) for the capability-by-capability completion matrix, verified checks, safety boundaries and remaining prerequisites. PR #3 is merged to `main`; its automatically started production deployment was canceled because merge approval did not authorize production release. No new production rollout is claimed. The private Vercel preview check passed; Supabase Preview was skipped. Paid AI remains disabled with both global caps at zero and no provider secrets/rate card. Android companion source has no signed APK or hardware validation in this workspace; separate Termux-agent reports are identified as such.
 
 ## Run locally
 
@@ -33,7 +30,7 @@ Open `http://localhost:3000`. Register with a valid email and a password of at l
 
 Migrations are in `backend/supabase/migrations/` and were applied to the existing project through its authorized Supabase integration. New environments should apply them in timestamp order using the Supabase CLI; do not recreate the existing `pdx_connection_check` migration. The project was not given any fabricated hardware data.
 
-The existing Vercel `perjarvis` project is linked to this repository with root `dashboard/`. PR #2 is merged to `main`; its preview checks passed. The automatic production build triggered by the merge was canceled before completion because no separate production-deployment authorization was given; the existing production deployment was not replaced. Follow-up PR #3 is pushed and its private Vercel preview check passed; production remains on the pre-merge deployment. Do not deploy secrets through Git or place them in browser variables.
+The existing Vercel `perjarvis` project is linked to this repository with root `dashboard/`. PR #2 and PR #3 are merged to `main`; PR #3's Vercel preview check passed and its Supabase Preview check was skipped. The automatic production deployment triggered by PR #3 was canceled before production rollout because merging was not separate authorization to deploy. Current production state has not been verified. Do not deploy secrets through Git or place them in browser variables.
 
 ### AI provider policy
 
@@ -48,7 +45,7 @@ Future remote inference requires both user opt-in and a separate administrator a
 - **Overview:** counts and recent items are derived from your own Supabase records; actual device online state is based on a fresh heartbeat (five-minute freshness window).
 - **Assistant:** private history, deterministic Mock mode, and optional local Ollama routed only to the server loopback. Remote APIs (including free-tier offers that can cross into paid usage) require explicit user opt-in, positive user/server daily and monthly caps, exact model pricing, server secrets, the server kill switch, and protected atomic budget reservations. There is no automatic paid fallback.
 - **Voice:** manually activated browser Web Speech recognition and browser text-to-speech. Browser permissions are visible; there is no always-on microphone, stored audio, or wake-word listener.
-- **Devices:** owner-scoped registry and live heartbeats. A one-time pairing-code flow and Android companion source now exist, but enrollment requires the new server routes plus a server-only Supabase key. “Request status” remains queued; this companion does not execute commands.
+- **Devices:** owner-scoped registry and live heartbeats. A one-time pairing-code flow and Android companion source now exist, but enrollment requires the server routes plus a server-only Supabase key. A fixed read-only status request is fulfilled by the next regular heartbeat; no remote commands are sent.
 - **Memory:** explicitly saved, editable, disable-able, deletable memories. Context use is separately toggleable.
 - **Planner:** local reminders, notes and manual entries persist in Supabase. An optional read-only Google integration can load Calendar events and Gmail inbox headers only after OAuth is configured and the user presses a load button; no mailbox body or Calendar write scope is requested. No scheduled notification delivery is running.
 - **Skills:** configuration registry only. No arbitrary tools or executable plug-ins are installed.
@@ -87,10 +84,12 @@ testing. Status: `DEVELOPMENT_STATUS_SESSION2.md`. Inspection evidence:
   Honor cleanup + reboot auto-start proven 2026-12-12.
 - `device-agents/shared/boot-server.sh` — Termux:Boot watchdog
   (wake-lock + sshd + agent cycle).
-- `device-agents/shared/API_CONTRACT_PROPOSAL.md` — Session 2's proposed
-  device contract for ratification; arena `docs/API_CONTRACT.md` currently
-  defines no device/pairing API, so agents stay in LAN/local queue mode
-  until Session 1 ships it (no fake cloud success).
+- `docs/API_CONTRACT.md` — ratified device API contract used by both the
+  Termux agent v0.3 and the Android companion source. The older
+  `device-agents/shared/API_CONTRACT_PROPOSAL.md` is historical. Cloud
+  pairing still requires an explicitly authorized deployment, server-only
+  service-role configuration, a short-lived owner-issued code, and device-side
+  approval; no live pairing is claimed.
 - `device-agents/shared/sync-repo.ps1` — fetch-first multi-pusher sync
   check. Branches per owner; integrate by reviewed merge/rebase; never
   force-push `main`.
