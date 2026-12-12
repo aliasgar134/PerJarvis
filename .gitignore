@@ -24,3 +24,8 @@ __pycache__/
 *.pyc
 backup-honor/
 dashboard/AGENTS.md
+
+# Ali Launcher build artifacts (jio-device)
+jio-device/ali-launcher/build-manual/
+jio-device/ali-launcher/AliLauncher-debug.apk
+*.keystore

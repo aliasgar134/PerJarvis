@@ -24,8 +24,17 @@ Back stays on Home.
 
 ## Build (JDK 17 + Android SDK platform 34 / build-tools 34)
 
-No Gradle wrapper is committed (binary). Generate one with a local Gradle
-8.x once, or use the wrapper properties below with any Gradle 8.5+:
+**Gradle-free (verified 2026-12-13 on the JMSC200A):** the app has zero
+dependencies, so `build-apk.ps1` builds it directly with
+aapt2 + javac + d8 + zipalign + apksigner — no Gradle/AGP download needed:
+
+```powershell
+./build-apk.ps1 -JdkRoot <jdk-17> -SdkRoot <android-sdk>
+# -> AliLauncher-debug.apk (local debug key, build-manual/ intermediates)
+```
+
+Or with Gradle: no wrapper is committed (binary). Generate one with a
+local Gradle 8.x once:
 
 ```sh
 gradle wrapper --gradle-version 8.7   # one-time, produces gradlew + wrapper jar
@@ -39,24 +48,37 @@ armeabi-v7a — the APK is Java-only, no native code).
 
 ```sh
 adb connect 192.168.1.250:5555
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r AliLauncher-debug.apk
 adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.ali.launcher/.LauncherActivity
 ```
 
+> **HOME chooser caveat:** installing a second HOME app clears the
+> preferred HOME, so the HOME key shows a chooser until a default is
+> pinned. On Android 11 (`cmd role` holder commands do not exist yet) pin
+> explicitly with the `set-home-activity` command below — either keep
+> Projectivy during the trial, or switch to Ali when ready.
+
 Verify rows/focus with the remote + mouse first. Only then switch the
-default HOME:
+default HOME (Android 11):
 
 ```sh
-adb shell cmd role add-role-holder android.app.role.HOME com.ali.launcher
-adb shell cmd role get-role-holders android.app.role.HOME
+# Make Ali the default HOME (only after on-TV verification):
+adb shell cmd package set-home-activity com.ali.launcher/.LauncherActivity
+# Verify:
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+# Rollback to Projectivy:
+adb shell cmd package set-home-activity com.spocky.projengmenu/.ui.home.MainActivity
 ```
 
-Rollback anytime: `adb shell pm disable com.ali.launcher` (Projectivy
-remains installed as the fallback HOME) or re-assign the HOME role.
+## Status (verified 2026-12-13 on the real JMSC200A)
 
-## Status
-
-Source complete; APK build pending a working local JDK 17 / Gradle /
-Android SDK toolchain on the dev PC (downloads repeatedly reset — resumable
-setup script kept at `Downloads/setup_toolchain.ps1` on that PC). Not yet
-installed on the STB, and **not** set as default HOME.
+- Built with `build-apk.ps1` (JDK 17 Corretto + SDK 34): 16.8 KB APK,
+  apksigner v2/v3 verified. Installed side-by-side via ADB (`Success`).
+- On-TV proof: screenshots show the **Ali** row (DuckDuckGo focused,
+  pink focus ring + SmartTube), **Movies** row, live clock; D-pad RIGHT
+  moved focus to SmartTube and ENTER launched it
+  (`org.smarttube.stable/...BrowseActivity` resumed).
+- Projectivy was re-pinned as default HOME after the trial
+  (`set-home-activity com.spocky.projengmenu/.ui.home.MainActivity`,
+  resolve shows `isDefault=true`) and the TV was left on Projectivy home.
+  Ali is **not** the default HOME yet — switch only on the owner's word.
