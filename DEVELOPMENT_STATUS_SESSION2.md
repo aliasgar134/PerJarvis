@@ -32,6 +32,31 @@ merged by Session 1. Last updated: 2026-12-12 (live run).
       disable-only path is prepared (`../phone-cluster/pc/debloat-honor-max.ps1`)
       awaiting explicit re-approval.
 
+## Multi-pusher coordination (updated 2026-12-12)
+
+Three writers push to `aliasgar134/PerJarvis` over time. Rules for this
+branch: fetch first (`device-agents/shared/sync-repo.ps1`), separate
+branches per owner, integrate by reviewed rebase, **never force-push
+`main`**, adapt `agent.py` only to a ratified `API_CONTRACT.md`.
+
+- `main` (`c795792`): only the two legacy session exports. No contract
+  docs (`API_CONTRACT.md` etc. absent — verified via sync script).
+- `origin/arena/3e07a458-perjarvis` (`a8b25e7`, Session 1): Next.js
+  dashboard + Supabase connectivity check only (publishable key,
+  `pdx_connection_check()`), Vercel config. Explicitly does **not** yet
+  pair phones or transfer files. No overlap with `device-agents/`;
+  root `README.md` and `.gitignore` exist on both branches — resolve
+  by union when integrating, arena README as base.
+- `session2/device-agents` (this branch, local commit `f0f49b8` +
+  sync helper): device agent, inspection, LAN sync tests. **Not pushed**
+  — user will signal when Session 1 / Jarvis-AI pushes settle.
+- Jarvis-coding AI: expected to push many times (branch unknown yet);
+  re-run `sync-repo.ps1` to discover, inspect read-only, adjust.
+
+Cloud registration stays blocked until Session 1 ships pairing, device
+tables and RLS (arena README milestone list agrees). LAN sync and local
+queues are the working milestone until then.
+
 ## Third phone
 
 Same path works: `agent.py init --name <name>`, push hub pubkey, scan,
