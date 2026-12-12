@@ -4,11 +4,11 @@ export type AssistantMessage = { role: 'user' | 'assistant'; content: string };
 export type ProviderResult = { content: string; inputTokens: number | null; outputTokens: number | null; costUsd: number; mode: 'mock' | 'local' | 'remote' };
 
 const REMOTE_PROVIDERS: ProviderId[] = ['gemini', 'groq', 'openrouter', 'openai_compatible'];
-const keyFor: Partial<Record<ProviderId, string | undefined>> = {
-  gemini: process.env.GEMINI_API_KEY,
-  groq: process.env.GROQ_API_KEY,
-  openrouter: process.env.OPENROUTER_API_KEY,
-  openai_compatible: process.env.JARVIS_OPENAI_API_KEY,
+const keyEnvironment: Partial<Record<ProviderId, string>> = {
+  gemini: 'GEMINI_API_KEY',
+  groq: 'GROQ_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+  openai_compatible: 'JARVIS_OPENAI_API_KEY',
 };
 
 export function paidProvidersEnabled() {
@@ -27,6 +27,23 @@ export function serverMonthlyCap() {
 
 export function serviceRoleConfigured() {
   return !!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+}
+
+function modelRates(): Record<string, { inputPerMillion: number; outputPerMillion: number }> {
+  try {
+    const parsed = JSON.parse(process.env.JARVIS_MODEL_RATES_JSON || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => {
+      const rate = value as { inputPerMillion?: unknown; outputPerMillion?: unknown } | null;
+      return !!rate && Number.isFinite(rate.inputPerMillion) && Number(rate.inputPerMillion) >= 0
+        && Number.isFinite(rate.outputPerMillion) && Number(rate.outputPerMillion) >= 0;
+    })) as Record<string, { inputPerMillion: number; outputPerMillion: number }>;
+  } catch { return {}; }
+}
+
+function compatibleEndpointConfigured() {
+  try { return new URL(process.env.JARVIS_OPENAI_COMPATIBLE_URL || '').protocol === 'https:'; }
+  catch { return false; }
 }
 
 export async function ollamaModels(timeoutMs = 1200): Promise<string[]> {
@@ -50,8 +67,10 @@ export async function ollamaModels(timeoutMs = 1200): Promise<string[]> {
 
 export async function providerReadiness() {
   const models = await ollamaModels();
+  const pricing = modelRates();
   const paidReady = paidProvidersEnabled() && serverDailyCap() > 0 && serverMonthlyCap() > 0 && serviceRoleConfigured();
-  const remoteReady = (provider: ProviderId) => paidReady && !!keyFor[provider]?.trim();
+  const pricedModels = (provider: ProviderId) => Object.keys(pricing).filter(key => key.startsWith(`${provider}:`)).map(key => key.slice(provider.length + 1)).slice(0, 40);
+  const remoteReady = (provider: ProviderId) => paidReady && !!remoteKey(provider) && pricedModels(provider).length > 0 && (provider !== 'openai_compatible' || compatibleEndpointConfigured());
   return {
     paidProvidersEnabled: paidProvidersEnabled(),
     dailySpendLimitUsd: serverDailyCap(),
@@ -59,14 +78,20 @@ export async function providerReadiness() {
     providers: [
       { id: 'mock', available: true, mode: 'mock', reason: 'Deterministic development response; no model inference or AI provider request.' },
       { id: 'ollama', available: models.length > 0, mode: 'local', models, reason: models.length ? 'Local Ollama is reachable on this host.' : 'Ollama is not reachable on this server host at 127.0.0.1:11434.' },
-      ...REMOTE_PROVIDERS.map(id => ({
-        id, available: remoteReady(id), mode: 'remote',
-        reason: !paidProvidersEnabled() ? 'Disabled by the global paid-provider safety switch.'
-          : !serverDailyCap() || !serverMonthlyCap() ? 'Daily and monthly server spend caps must both be explicitly positive.'
-          : !serviceRoleConfigured() ? 'Protected server-side budget service is not configured.'
-          : !keyFor[id]?.trim() ? 'Server-side provider secret is not configured.'
-          : 'Remote provider is enabled by server policy; verify its current pricing and quotas before use.',
-      })),
+      ...REMOTE_PROVIDERS.map(id => {
+        const models = pricedModels(id);
+        const endpointReady = id !== 'openai_compatible' || compatibleEndpointConfigured();
+        return {
+          id, available: remoteReady(id), mode: 'remote', models,
+          reason: !paidProvidersEnabled() ? 'Disabled by the global paid-provider safety switch.'
+            : !serverDailyCap() || !serverMonthlyCap() ? 'Daily and monthly server spend caps must both be explicitly positive.'
+            : !serviceRoleConfigured() ? 'Protected server-side budget service is not configured.'
+            : !remoteKey(id) ? 'Server-side provider secret is not configured.'
+            : !models.length ? 'No valid exact provider:model price entries are configured.'
+            : !endpointReady ? 'The administrator-configured HTTPS endpoint is missing or invalid.'
+            : 'Remote provider is enabled by server policy; verify its current pricing and quotas before use.',
+        };
+      }),
     ],
   };
 }
@@ -112,7 +137,8 @@ export async function invokeNonBillable(provider: 'mock' | 'ollama', model: stri
 }
 
 export function remoteKey(provider: ProviderId) {
-  return keyFor[provider]?.trim() || '';
+  const environmentName = keyEnvironment[provider];
+  return environmentName ? process.env[environmentName]?.trim() || '' : '';
 }
 
 export function remoteProvider(id: ProviderId) {

@@ -15,7 +15,7 @@ The build does not configure Supabase retention/backup plans, download Storage o
 
 Current Vercel environment: `JARVIS_PAID_PROVIDERS_ENABLED=false`, daily cap `0`, monthly cap `0`; provider API secrets and price card are absent. Keep these values unchanged until separate explicit authorization. Mock makes no inference; Ollama is a local server-host route and may consume the host's electricity/resources but has no provider API charge. Remote “free-tier” models remain blocked because quotas and pricing may change.
 
-The server has per-user daily and monthly atomic budget ledgers for any future authorized remote provider use, with conservative reservation before dispatch and usage records. Enabling later requires user consent, server kill switch, positive per-user and global caps, service-role budget RPC access, selected provider secrets and current exact model rates. Monitor vendor billing independently; the price card is operator-maintained, not a guarantee.
+The server has per-user daily and monthly atomic budget ledgers for any future authorized remote provider use, with a conservative UTF-8-byte-based input estimate plus maximum output reservation before dispatch. Successful and failed provider attempts are recorded by the authenticated API route in per-provider usage history; failed provider cost remains unknown in the UI while the budget ledger settles conservatively. Enabling later requires user consent, server kill switch, positive per-user and global caps, service-role budget RPC access, selected provider secrets and current exact model rates. Monitor vendor billing independently; the price card is operator-maintained, not a guarantee.
 
 ## Changes and incident response
 

@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { invokeNonBillable, paidProvidersEnabled, providerReadiness, PROVIDER_IDS, remoteKey, remoteProvider, serverDailyCap, serverMonthlyCap, type ProviderId } from '../../../../lib/assistant/providers.ts';
+import { conservativeInputTokenEstimate, recordModelUsage } from '../../../../lib/assistant/usage.ts';
+import { buildSavedAssistantContext } from '../../../../lib/assistant/context.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -88,26 +90,32 @@ export async function POST(request: Request) {
   if (authError || !auth.user) return safeError('Your session is invalid. Sign in again.', 401);
   const userId = auth.user.id;
   let body: any;
-  try { const raw = await request.text(); if (raw.length > 80_000) return safeError('Request is too large.', 413); body = JSON.parse(raw); }
+  try { const raw = await request.text(); if (raw.length > 8_000) return safeError('Request is too large.', 413); body = JSON.parse(raw); }
   catch { return safeError('Request body must be valid JSON.', 400); }
   const provider = body?.provider as Provider;
   const model = typeof body?.model === 'string' ? body.model.trim() : '';
   const conversationId = typeof body?.conversationId === 'string' ? body.conversationId : '';
   if (!providers.includes(provider) || !model || model.length > 160 || !/^[0-9a-f-]{36}$/i.test(conversationId)) return safeError('Provider, model, or conversation is invalid.', 400);
-  const input = body.messages;
-  if (!Array.isArray(input) || input.length < 1 || input.length > 30 || input.some((m: any) => !m || !['user','assistant'].includes(m.role) || typeof m.content !== 'string' || !m.content.trim() || m.content.length > 12_000)) return safeError('Messages must contain 1–30 valid user or assistant messages.', 400);
-  const messages = input as ChatMessage[];
-  const last = messages[messages.length - 1];
-  if (last.role !== 'user') return safeError('The latest message must be from you.', 400);
   const { data: configuredModel, error: modelError } = await client.from('ai_providers').select('id').eq('user_id', userId).eq('provider', provider).eq('model', model).eq('enabled', true).maybeSingle();
   if (modelError || !configuredModel) return safeError('That provider/model is not enabled in your account settings.', 403);
   const { data: conversation, error: conversationError } = await client.from('conversations').select('id').eq('id', conversationId).eq('user_id', userId).maybeSingle();
   if (conversationError || !conversation) return safeError('Conversation not found.', 404);
+  const { data: history, error: historyError } = await client.from('messages').select('role,content').eq('conversation_id', conversationId).eq('user_id', userId).in('role', ['user', 'assistant']).order('created_at', { ascending: false }).limit(30);
+  if (historyError) return safeError('Conversation history could not be verified.', 503);
+  const messages = (history || []).reverse() as ChatMessage[];
+  if (!messages.length || messages[messages.length - 1].role !== 'user') return safeError('The latest conversation message must be from you.', 400);
+  if (messages.some(message => !message.content.trim() || message.content.length > 12_000) || messages.reduce((total, message) => total + message.content.length, 0) > 60_000) return safeError('Recent conversation history is too large for a safe request.', 413);
 
   const { data: setting, error: settingError } = await client.from('settings').select('values').eq('user_id', userId).maybeSingle();
   if (settingError || !setting) return safeError('Your JARVIS settings could not be verified.', 503);
-  const safeMemories = Array.isArray(body.memories) ? body.memories.filter((m: unknown): m is string => typeof m === 'string').slice(0, 20).map((m: string) => m.slice(0, 400)) : [];
-  const personality = typeof body.personality === 'string' ? body.personality.slice(0, 2500) : 'Calm, direct, helpful.';
+  const preferences = setting.values && typeof setting.values === 'object' && !Array.isArray(setting.values) ? setting.values : {};
+  let savedMemories: { category?: unknown; content?: unknown }[] = [];
+  if ((preferences as Record<string, unknown>).memory_enabled === true) {
+    const { data, error: memoryError } = await client.from('memories').select('category,content').eq('user_id', userId).eq('enabled', true).order('created_at', { ascending: false }).limit(20);
+    if (memoryError) return safeError('Approved memory context could not be verified.', 503);
+    savedMemories = data || [];
+  }
+  const { personality, memories: safeMemories } = buildSavedAssistantContext(preferences, savedMemories);
   const system = systemPrompt(personality, safeMemories);
 
   // Mock and local Ollama are non-billable routes and bypass the paid-budget service entirely.
@@ -115,8 +123,13 @@ export async function POST(request: Request) {
     const started = Date.now();
     try {
       const answer = await invokeNonBillable(provider, model, messages, system);
-      return json({ content: answer.content, usage: { input_tokens: answer.inputTokens, output_tokens: answer.outputTokens, cost_usd: 0, latency_ms: Date.now() - started, mode: answer.mode, status: provider === 'mock' ? 'simulated' : 'succeeded' } });
+      const latency = Date.now() - started;
+      const status = provider === 'mock' ? 'simulated' : 'succeeded';
+      const recorded = await recordModelUsage(client, { user_id: userId, provider, model, input_tokens: answer.inputTokens, output_tokens: answer.outputTokens, cost_usd: 0, latency_ms: latency, status });
+      return json({ content: answer.content, usage: { input_tokens: answer.inputTokens, output_tokens: answer.outputTokens, cost_usd: 0, latency_ms: latency, mode: answer.mode, status, recorded } });
     } catch (error) {
+      const latency = Date.now() - started;
+      await recordModelUsage(client, { user_id: userId, provider, model, input_tokens: null, output_tokens: null, cost_usd: 0, latency_ms: latency, status: 'failed' });
       return safeError(error instanceof Error ? error.message : 'The non-billable provider failed.', 503);
     }
   }
@@ -141,8 +154,7 @@ export async function POST(request: Request) {
   if (!globalDailyCap || !globalMonthlyCap || !Number.isFinite(userDailyCap) || userDailyCap <= 0 || !Number.isFinite(userMonthlyCap) || userMonthlyCap <= 0 || !isRate(rate) || !serviceKey) return safeError('Remote AI is locked: positive user and server daily/monthly caps, a price card, and the protected budget service are required.', 402);
   const userDailyBudget = Math.min(userDailyCap, globalDailyCap);
   const userMonthlyBudget = Math.min(userMonthlyCap, globalMonthlyCap);
-  const chars = messages.reduce((sum, m) => sum + m.content.length, 0) + system.length + 512;
-  const estimatedInput = Math.ceil(chars / 3.2);
+  const estimatedInput = conservativeInputTokenEstimate(system, messages);
   const estimatedCost = estimateCost(estimatedInput, 512, rate);
   if (!Number.isFinite(estimatedCost) || estimatedCost > Math.min(userDailyBudget, userMonthlyBudget)) return safeError('This request exceeds the configured daily or monthly spend limit.', 402);
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -157,16 +169,20 @@ export async function POST(request: Request) {
   try {
     const answer = await invoke(provider, model, messages, system);
     const inputTokens = answer.inputTokens ?? estimatedInput;
-    const outputTokens = answer.outputTokens ?? Math.min(512, Math.ceil(answer.content.length / 4));
+    const outputTokens = answer.outputTokens ?? 512;
     const cost = estimateCost(inputTokens, outputTokens, rate);
+    const costEstimated = answer.inputTokens === null || answer.outputTokens === null;
     // Settle in Postgres under a per-user/day lock. Keep the response if accounting fails;
     // the reservation then remains held, preferring a temporary lockout over free retries.
     await admin.rpc('jarvis_settle_ai_budget', { p_reservation_id: reservationId, p_actual: cost });
-    return json({ content: answer.content, usage: { input_tokens: answer.inputTokens, output_tokens: answer.outputTokens, cost_usd: Number(cost.toFixed(8)), latency_ms: Date.now() - started } });
+    const latency = Date.now() - started;
+    const recorded = await recordModelUsage(client, { user_id: userId, provider, model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd: cost, latency_ms: latency, status: costEstimated ? 'succeeded_estimated' : 'succeeded' });
+    return json({ content: answer.content, usage: { input_tokens: inputTokens, output_tokens: outputTokens, cost_usd: Number(cost.toFixed(8)), cost_estimated: costEstimated, latency_ms: latency, mode: 'remote', status: 'succeeded', recorded } });
   } catch (error) {
     // A timeout may happen after a provider accepted the request. Conservatively charge the
     // reservation amount so retries cannot evade the configured ceiling.
     await admin.rpc('jarvis_settle_ai_budget', { p_reservation_id: reservationId, p_actual: estimatedCost });
+    await recordModelUsage(client, { user_id: userId, provider, model, input_tokens: estimatedInput, output_tokens: null, cost_usd: null, latency_ms: Date.now() - started, status: 'failed' });
     const message = error instanceof Error ? error.message : 'The AI provider request failed.';
     return safeError(message, message.includes('timed out') ? 504 : message.includes('rate limit') ? 429 : message.includes('key was rejected') ? 502 : 502);
   }
