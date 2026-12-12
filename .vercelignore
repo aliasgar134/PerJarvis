@@ -1,0 +1,6 @@
+# The repository root includes private device setup notes, not web assets.
+/jarvis
+/setupbox
+/backend/
+/README.md
+**/.env*
