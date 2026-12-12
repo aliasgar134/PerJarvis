@@ -28,6 +28,9 @@ on the re-run.
 
 | 15 | Honor background lockdown (dark, Termux-only user processes) | **PASS** | Chrome/vending/SwiftKey disabled — absent from `dumpsys activity processes`; F-Droid/Camera force-stopped idle; screen_off_timeout=7s, brightness=10, stay_on=0 (Android 7 has no wallpaper cmd — screen-off is the dark state); SSH/agent/TTS verified working after. Honest limit: essential system core + GMS/TTS processes always remain without root |
 
+| 16 | Readiness audit: heartbeat continuity (unattended ~1h) | **PASS** | Redmi: 66 beats / 69 min, gaps 63–67s, zero >120s. Honor: max gap 104s (spanning its reboot), zero >120s. Proves watchdog+wake-lock survive idle/screen-off locally. Caveat: local heartbeat writes don't prove Wi-Fi reachability — PC-side SSH polling over a long idle window is still the network test (pending) |
+| 17 | Agent v0.2: seq/nonce + heartbeat rotation | **PASS** (seq/nonce live) | Seq increments verified PC + both phones (1→2), nonce unique per heartbeat, `agent_version` reports 0.2.0. Rotation at >5 MB implemented + compile-tested; not yet triggered live at size |
+
 ## Next test order
 
 1. Direct-plug Honor USB → debloat decision → settings lock-in

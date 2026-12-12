@@ -21,6 +21,16 @@ merged by Session 1. Last updated: 2026-12-12 (live run).
       (secret key never on phones).
 - [ ] Jio box hardware/OS assessment (box currently offline).
 
+## Readiness audit (2026-12-13)
+
+Both phones: agent v0.2.0 with seq/nonce heartbeats + log rotation,
+watchdogs running, configs clean (no secrets on phones, backend empty
+until Session 1 device API), shared folders syncing LAN both ways.
+Heartbeat continuity proven unattended (see TEST_PLAN #16).
+Remaining before "fully ready": Redmi reboot proof + Wi-Fi-sleep
+policy (needs Redmi USB-ADB moment; Termux cannot set it on Android 10),
+PC-side long-idle network reachability test, cloud pairing (Session 1).
+
 ## Pending device tests
 
 - [x] Honor cleanup (approved, Honor only): 79 apps disabled reversibly,

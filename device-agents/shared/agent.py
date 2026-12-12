@@ -44,7 +44,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENT_VERSION = "0.1.0"
+AGENT_VERSION = "0.2.0"
 BASE = Path(os.environ.get("PDX_HOME") or (Path.home() / "pdx"))
 CONFIG_PATH = BASE / "config.json"
 DEVICE_ID_PATH = BASE / "device_id"
@@ -52,6 +52,8 @@ DEVICE_KEY_PATH = BASE / "device_key"
 QUEUE_PATH = BASE / "queue.jsonl"
 MANIFEST_PATH = BASE / "manifest.json"
 HEARTBEAT_LOG = BASE / "heartbeats.jsonl"
+SEQ_PATH = BASE / "seq"
+HEARTBEAT_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_SHARED = BASE / "shared"
 
 
@@ -170,6 +172,20 @@ def battery_info():
         return {}
 
 
+def read_seq():
+    try:
+        return int(SEQ_PATH.read_text().strip() or "0")
+    except Exception:
+        return 0
+
+
+def next_seq():
+    seq = read_seq() + 1
+    BASE.mkdir(parents=True, exist_ok=True)
+    SEQ_PATH.write_text(str(seq), encoding="utf-8")
+    return seq
+
+
 def collect_status(cfg=None):
     cfg = cfg or load_config()
     device_id = DEVICE_ID_PATH.read_text().strip() if DEVICE_ID_PATH.exists() else None
@@ -196,6 +212,8 @@ def collect_status(cfg=None):
         "os": "Android %s (API %s)" % (getprop("ro.build.version.release"), getprop("ro.build.version.sdk")),
         "cpu_abi": getprop("ro.product.cpu.abi"),
         "agent_version": AGENT_VERSION,
+        "seq": read_seq(),
+        "nonce": uuid.uuid4().hex,
         "collected_at": now_iso(),
         "ip": local_ip(),
         "uptime_seconds": uptime,
@@ -330,7 +348,13 @@ def http_json(method, url, headers, body=None, timeout=60):
 def cmd_heartbeat(args):
     cfg = load_config()
     payload = collect_status(cfg)
+    payload["seq"] = next_seq()
     BASE.mkdir(parents=True, exist_ok=True)
+    try:
+        if HEARTBEAT_LOG.exists() and HEARTBEAT_LOG.stat().st_size > HEARTBEAT_MAX_BYTES:
+            HEARTBEAT_LOG.replace(str(HEARTBEAT_LOG) + ".1")
+    except Exception:
+        pass
     with HEARTBEAT_LOG.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps({"local_logged_at": now_iso(), "payload": payload}, ensure_ascii=False) + "\n")
     url = (cfg.get("backend_url") or "").rstrip("/")
