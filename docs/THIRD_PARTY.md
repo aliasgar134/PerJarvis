@@ -1,4 +1,18 @@
-# Third-party review (12 Dec 2026)
+# Third-party review (updated 13 Dec 2026)
+
+## Repositories forked on 13 Dec 2026
+
+These forks live under the owner's GitHub account (`aliasgar134`). Forking does not vendor code into this repository.
+
+| Upstream | Fork | License | What we actually use |
+|---|---|---|---|
+| [open-jarvis/OpenJarvis](https://github.com/open-jarvis/OpenJarvis) | [aliasgar134/OpenJarvis](https://github.com/aliasgar134/OpenJarvis) | Apache-2.0 | The Jarvis persona wording was adapted (shortened, safety rules unchanged) into `dashboard/lib/assistant/persona.ts` and the chat system prompt. No OpenJarvis runtime, Python package, model, or binary is bundled. |
+| [KenKaiii/Roamies](https://github.com/KenKaiii/Roamies) | [aliasgar134/Roamies](https://github.com/aliasgar134/Roamies) | AGPL-3.0 | Review only. No source, model, or asset is copied into this public repository because AGPL-3.0 would impose copyleft on the combined work. The wake-name validation idea informed our own UI copy; it is not a code copy. |
+| [daulathussain/Jarvis-Starter-File](https://github.com/daulathussain/Jarvis-Starter-File) | [aliasgar134/Jarvis-Starter-File](https://github.com/aliasgar134/Jarvis-Starter-File) | No SPDX license reported | Visual brief only. The upstream `src` tree is placeholder stubs (empty layouts, `widgets.tsx` returns a placeholder div, no real voice hook), so no code was imported. The desktop workspace is original PerJarvis code. |
+
+No ONNX/TFLite wake-word weights, APKs, or signing keys were copied from these repositories. The phone's wake word still uses Android `SpeechRecognizer` with a "Jarvis" gate; a tiny on-device wake model remains a separate, model-licensed integration.
+
+## Previous review (12 Dec 2026)
 
 No candidate GitHub repository is vendored, cloned into the product, or built into a service. No third-party Android or TV binary was produced. The repo review used the official GitHub repository API metadata for default branch, archived flag, declared SPDX license, and last-push time on the review date. No upstream source tree was checked out and no commit/tag/release binary was pinned; therefore **there is no upstream commit/tag/version or modification to claim** for these candidates. Before adding any one, pin a reviewed commit/release, inspect its complete license and transitive/model licenses, dependency requirements, security advisories and actual hardware compatibility. Active/default branch is not a reproducible pin.
 
