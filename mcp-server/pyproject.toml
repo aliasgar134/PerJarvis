@@ -1,0 +1,19 @@
+[project]
+name = "pdx-voice-automation"
+version = "0.1.0"
+description = "Wyoming 1.7.0 voice services (Piper TTS, whisper.cpp STT, openWakeWord wake word) exposed as MCP tools."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "mcp==2.3.0",
+]
+
+[project.scripts]
+pdx-voice-automation = "pdx_voice_automation.server:main"
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["pdx_voice_automation"]
