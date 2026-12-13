@@ -65,6 +65,7 @@ Configure database and Storage backups in the Supabase dashboard for the retenti
 - [Security](docs/SECURITY.md)
 - [API contract](docs/API_CONTRACT.md)
 - [Voice setup](docs/VOICE_SETUP.md)
+- [Voice + automation layer (Milestone 1)](docs/VOICE_AUTOMATION.md) — Wyoming 1.7.0 TS client + MQTT automation adapter + MCP Python server
 - [Operations and backups](docs/OPERATIONS.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Third-party review](docs/THIRD_PARTY.md)

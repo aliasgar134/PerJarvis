@@ -25,13 +25,13 @@ No candidate GitHub repository is vendored, cloned into the product, or built in
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | `master` · MIT · 2026-12-11 | Not installed. No capable inference host or chosen/ licensed speech model; test actual hardware before adoption. |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | `master` · MIT · 2026-11-25 | Not installed. No permanent Python inference service; low-memory phone is not assumed suitable. |
 | [Piper](https://github.com/OHF-Voice/piper1-gpl) | `main` · GPL-3.0 · 2026-12-12 | Not installed. GPL-3.0 and per-voice model licenses need a deliberate distribution review; current TTS uses browser voices. |
-| [Wyoming](https://github.com/OHF-Voice/wyoming) | `main` · MIT · 2026-11-30 | Not installed. No Wyoming-compatible voice host exists. |
+| [Wyoming](https://github.com/OHF-Voice/wyoming) | `main` · MIT · 2026-11-30 | Protocol implemented (Milestone 1); no Wyoming-compatible voice host (Piper / whisper.cpp / openWakeWord) is installed or vendored. |
 | [Home Assistant Core](https://github.com/home-assistant/core) | `dev` · Apache-2.0 · 2026-12-12 | Not installed. No always-on authorized home host or discovered integrations/devices; adding it would not make the unknown Jio box a host. |
 | [Home Assistant Android](https://github.com/home-assistant/android) | `main` · Apache-2.0 · 2026-12-12 | Not adopted. The hand-authored Android companion source in this checkout does not bundle or derive from this project; no APK is built and no Home Assistant backend exists. |
 | [OpenVoiceOS](https://github.com/OpenVoiceOS/OpenVoiceOS) | `main` · no SPDX license reported · 2026-12-12 | Not installed; no useful value alongside the minimal browser speech UI and no voice host. License must be verified before redistribution. |
 | [OVOS Core](https://github.com/OpenVoiceOS/ovos-core) | `dev` · Apache-2.0 · 2026-12-09 | Not installed. Stateful autonomous assistant runtime is unnecessary without voice/device services. |
 | [LangGraph](https://github.com/langchain-ai/langgraph) | `main` · MIT · 2026-12-12 | Not installed. Current assistant has no graph state, multi-step workflow or tools. Avoid framework overhead until an actual orchestrated flow justifies it. |
-| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | `main` · MIT · 2026-12-12 | Not installed. No separate Python tool service is running. The typed server-side chat route intentionally executes no tools. |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | `main` · MIT · 2026-12-12 | Installed (Milestone 1, `mcp==2.3.0`). No voice/tool service is deployed as a long-lived process in this workspace. |
 | [Termux](https://github.com/termux/termux-app) | `master` · API reports `NOASSERTION` · 2026-12-11 | Not bundled/modified. The user's existing phone installation was not physically inspected. Preserve it and verify its exact package/source/version on-device first. |
 | [Termux:API](https://github.com/termux/termux-api) | `master` · no SPDX license reported · 2026-12-07 | Not installed/modified by this build; actual Android permission setup is unverified. |
 | [Termux:Boot](https://github.com/termux/termux-boot) | `master` · no SPDX license reported · 2026-01-20 | Not installed/modified by this build; OS background policy must be physically tested. |
@@ -39,7 +39,7 @@ No candidate GitHub repository is vendored, cloned into the product, or built in
 | [Ollama](https://github.com/ollama/ollama) | `main` · MIT · 2026-12-12 | Not installed. No persistent capable inference host; development PCs are not treated as runtime dependencies. |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | `master` · MIT · 2026-12-12 | Not installed. No tested local host/model; do not combine phone RAM/CPU and claim single-model acceleration. |
 | [Node-RED](https://github.com/node-red/node-red) | `main` · Apache-2.0 · 2026-12-11 | Not installed. No automation host or defined, permissioned flows. |
-| [Eclipse Mosquitto](https://github.com/eclipse-mosquitto/mosquitto) | `master` · API reports `NOASSERTION` · 2026-12-10 | Not installed. No secure broker/agent deployment exists; no MQTT port is exposed. Verify repository license before future redistribution. |
+| [Eclipse Mosquitto](https://github.com/eclipse-mosquitto/mosquitto) | `master` · API reports `NOASSERTION` · 2026-12-10 | Not installed. No broker deployment exists; `mqtt.js` (MIT) is installed as the client adapter. Verify the broker's license before future redistribution. |
 
 **Declared SPDX/last-push fields above reflect upstream GitHub repository metadata only**, not a code review, security audit, release validation, or version pin. Missing SPDX metadata is not proof of a particular license. None of the candidates is labeled abandoned based on this metadata; deferred choices reflect missing host/device and avoiding unnecessary copies.
 
@@ -55,9 +55,19 @@ Installed by the existing `dashboard/package.json` / lockfile, not copied from s
 | `lucide-react` | 1.91.0 | ISC | UI icons. |
 | `@fontsource-variable/geist` | 5.3.1 | OFL-1.1 | Bundled Geist font assets. |
 | `tailwindcss` | 4.3.5 | MIT | CSS build pipeline. |
+| `mqtt` | 5.16.1 | MIT | MQTT automation adapter (Milestone 1); no broker bundled/run. |
 | TypeScript | 5.9.3 | Apache-2.0 | Type checking/build. |
 
 `npm ci` completed with 0 npm audit findings on 12 Dec 2026. That is not a full supply-chain/security audit. Review the lockfile and run a fresh audit at release time.
+
+## MCP server Python dependencies (Milestone 1)
+
+| Package | Version | Declared license | Role / modification |
+|---|---:|---|---|
+| `mcp` | 2.3.0 | MIT | MCP Python SDK — `mcp-server/` MCP server exposing Wyoming 1.7.0 voice tools; no upstream source is vendored. |
+| Wyoming protocol | 1.7.0 | MIT | Wire protocol (OHF-Voice/wyoming) — implemented from its public spec, no upstream code copied; byte-parity with the official 1.7.0 writer is verified by a shared fixture. |
+
+No voice service (Piper / whisper.cpp / openWakeWord), MQTT broker (Eclipse Mosquitto), or audio model is installed, vendored, or pinned. Those stay owner-configured.
 
 ## Android companion build dependencies
 

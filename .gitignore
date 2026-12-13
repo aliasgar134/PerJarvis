@@ -24,3 +24,6 @@ __pycache__/
 *.pyc
 backup-honor/
 dashboard/AGENTS.md
+
+# MCP server Python venv
+mcp-server/.venv/
