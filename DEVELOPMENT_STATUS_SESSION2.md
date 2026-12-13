@@ -36,3 +36,12 @@ Updated 2026-12-12 after PR #3 was merged into `main`. This is a record of the s
 - No arbitrary command executor, remote shell, file upload service, or cloud file sync is claimed by the dashboard API. LAN file-sync features remain distinct from the dashboard cloud API.
 - Keep paid AI disabled with zero daily/monthly limits; no device pairing/deployment action changes that policy.
 - `DEVELOPMENT_STATUS.md` is the consolidated JARVIS status; this file records Session-2-specific agent/device work only.
+
+**Update 2026-12-13 (desktop workspace + OpenJarvis persona + silent wake):**
+- New default Desktop view (`dashboard/components/desktop-home.tsx`) mirrors the owner's light workspace reference: black icon rail, Work/Content/Personal tabs, widget search with Cmd/Ctrl+K, date + cloud-status header, greeting hero with the command bar (Make a widget / Plan my day / Deep research), orb "Jarvis is ready" card, and a responsive widget grid (Today, Focus timer, Smart Notes, This week activity chart, Fleet, Google, Memories, Skills, Quick note, New in Jarvis).
+- Widgets are wired to real Supabase data: reminders complete inline, quick notes insert into `notes`, Focus timer runs client-side, activity chart aggregates the `activity` table, Fleet reads real heartbeats/battery.
+- Old dark sidebar/topbar/footer are hidden only on the Desktop (overview) section via `.desk-active`; every other section keeps the existing dark shell.
+- Chat system prompt now includes an OpenJarvis-derived persona (Apache-2.0, adapted and attributed in `docs/THIRD_PARTY.md` and `dashboard/lib/assistant/persona.ts`).
+- Forks created on GitHub: `aliasgar134/OpenJarvis`, `aliasgar134/Jarvis-Starter-File`, `aliasgar134/Roamies`. Roamies (AGPL) is review-only; Jarvis-Starter-File is stubs, so no code was copied from either.
+- Phone wake service now gives vibration-only feedback (no `ToneGenerator` beep) and the APK was rebuilt/signed with the canonical v2 keystore and installed on the Redmi.
+- Verification: `npm run typecheck` clean, `npm test` 80/80 passing after merging origin/main, `npm run build` successful, and a headless-browser QA pass of the desktop preview showed zero console errors (hydration mismatch from locale-dependent dates fixed with deterministic labels).
