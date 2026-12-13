@@ -46,6 +46,53 @@ function compatibleEndpointConfigured() {
   catch { return false; }
 }
 
+function isPrivateLanHostname(hostname: string) {
+  const host = hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.local')) return true;
+  const match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!match) return false;
+  const parts = match.slice(1).map(Number);
+  if (parts.some(part => part > 255)) return false;
+  const [a, b] = parts;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+/** Admin-configured LAN llama-server base (e.g. http://192.168.1.145:8080).
+ * Server-side env only (never user input), private-LAN http only, so enabling
+ * a LAN model cannot become a user-controlled SSRF primitive. */
+export function localAiBaseUrl(): string | null {
+  const raw = process.env.JARVIS_LOCAL_AI_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' || url.username || url.password) return null;
+    if (!isPrivateLanHostname(url.hostname)) return null;
+    const path = url.pathname.replace(/\/$/, '');
+    if (path !== '' && path !== '/v1') return null;
+    return `${url.protocol}//${url.host}`;
+  } catch { return null; }
+}
+
+export async function lanModels(timeoutMs = 2500): Promise<string[]> {
+  const base = localAiBaseUrl();
+  if (!base) return [];
+  try {
+    const response = await fetch(`${base}/v1/models`, {
+      method: 'GET', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return [];
+    const data: unknown = await response.json();
+    const items = (data as { data?: unknown } | null)?.data;
+    if (!Array.isArray(items)) return [];
+    return items.flatMap(item => {
+      const id = item && typeof item === 'object' ? (item as { id?: unknown }).id : null;
+      return typeof id === 'string' && id.length <= 160 ? [id] : [];
+    }).slice(0, 40);
+  } catch {
+    return [];
+  }
+}
+
 export async function ollamaModels(timeoutMs = 1200): Promise<string[]> {
   // Deliberately fixed to loopback: a user-controlled URL here would create an SSRF primitive.
   const controller = AbortSignal.timeout(timeoutMs);
@@ -66,7 +113,8 @@ export async function ollamaModels(timeoutMs = 1200): Promise<string[]> {
 }
 
 export async function providerReadiness() {
-  const models = await ollamaModels();
+  const lanBase = localAiBaseUrl();
+  const models = lanBase ? await lanModels() : await ollamaModels();
   const pricing = modelRates();
   const paidReady = paidProvidersEnabled() && serverDailyCap() > 0 && serverMonthlyCap() > 0 && serviceRoleConfigured();
   const pricedModels = (provider: ProviderId) => Object.keys(pricing).filter(key => key.startsWith(`${provider}:`)).map(key => key.slice(provider.length + 1)).slice(0, 40);
@@ -77,7 +125,7 @@ export async function providerReadiness() {
     monthlySpendLimitUsd: serverMonthlyCap(),
     providers: [
       { id: 'mock', available: true, mode: 'mock', reason: 'Deterministic development response; no model inference or AI provider request.' },
-      { id: 'ollama', available: models.length > 0, mode: 'local', models, reason: models.length ? 'Local Ollama is reachable on this host.' : 'Ollama is not reachable on this server host at 127.0.0.1:11434.' },
+      { id: 'ollama', available: models.length > 0, mode: 'local', models, reason: models.length ? (lanBase ? `Local llama-server is reachable on the LAN at ${lanBase}.` : 'Local Ollama is reachable on this host.') : (lanBase ? `LAN llama-server is not reachable at ${lanBase}.` : 'Ollama is not reachable on this server host at 127.0.0.1:11434.') },
       ...REMOTE_PROVIDERS.map(id => {
         const models = pricedModels(id);
         const endpointReady = id !== 'openai_compatible' || compatibleEndpointConfigured();
@@ -108,6 +156,33 @@ export async function invokeNonBillable(provider: 'mock' | 'ollama', model: stri
     return {
       content: 'MOCK PROVIDER — no model inference or AI provider request was made. Configure a local Ollama model for real local inference.',
       inputTokens: null, outputTokens: null, costUsd: 0, mode: 'mock',
+    };
+  }
+
+  const lanBase = localAiBaseUrl();
+  if (lanBase) {
+    const available = await lanModels();
+    if (!available.includes(model)) throw new Error('That local model is not available on the LAN llama-server. Check JARVIS_LOCAL_AI_URL and that the server is running.');
+    let lanResponse: Response;
+    try {
+      lanResponse = await fetch(`${lanBase}/v1/chat/completions`, {
+        method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...messages], max_tokens: 256, stream: false }),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') throw new Error('The LAN local model timed out (tiny on-device model; try a shorter request).');
+      throw new Error('The LAN local llama-server is unavailable.');
+    }
+    if (!lanResponse.ok) throw new Error(`The LAN local llama-server returned an error (${lanResponse.status}).`);
+    const lanData: any = await lanResponse.json().catch(() => null);
+    const lanContent = lanData?.choices?.[0]?.message?.content;
+    if (typeof lanContent !== 'string' || !lanContent.trim()) throw new Error('The LAN local llama-server returned an empty or unsupported response.');
+    return {
+      content: lanContent.slice(0, 30_000),
+      inputTokens: Number.isFinite(lanData?.usage?.prompt_tokens) ? lanData.usage.prompt_tokens : null,
+      outputTokens: Number.isFinite(lanData?.usage?.completion_tokens) ? lanData.usage.completion_tokens : null,
+      costUsd: 0, mode: 'local',
     };
   }
 
