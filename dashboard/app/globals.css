@@ -302,8 +302,12 @@ body { background:var(--bg); color:var(--ink); }
 .desk-status { display:flex; align-items:center; gap:6px; color:#55575d; font-size:10px; font-weight:600; letter-spacing:.08em; white-space:nowrap; }
 .desk-status i { width:7px; height:7px; border-radius:50%; background:#b9b9bd; }
 .desk-status i.on { background:#21b573; box-shadow:0 0 0 4px #21b5731c; }
+.desk-status.syncing i { background:#f0a12c; animation:desk-pulse 1.2s infinite; }
 .desk-top-avatar { display:grid; width:34px; height:34px; place-items:center; border-radius:50%; background:#e6e0d6; color:#3b3b40; font-size:12px; font-weight:600; }
 .desk-main { width:min(1380px,100%); margin:0 auto; padding:30px clamp(20px,3vw,40px) 34px; }
+.desk-alert { display:flex; align-items:center; gap:9px; margin-bottom:16px; padding:10px 12px; border:1px solid #f3c9c4; border-radius:11px; background:#fff1ef; color:#9c3a2c; font-size:11px; }
+.desk-alert span { flex:1; min-width:0; }
+.desk-alert button { flex:none; color:#9c3a2c; font-size:10px; font-weight:600; text-decoration:underline; }
 .desk-kicker { display:flex; align-items:center; gap:7px; color:#a09c93; font-size:9px; font-weight:600; letter-spacing:.14em; }
 .desk-kicker > span:first-child { width:6px; height:6px; border-radius:50%; background:#ff5a2f; }
 .desk-kicker-dim { color:#c1bdb4; }

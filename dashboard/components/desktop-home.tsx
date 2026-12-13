@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowUpRight, BatteryMedium, Brain, CalendarDays, Check,
-  ChevronRight, Circle, Clock3, Cpu, House, Layers, LogOut, Mail, MessageSquare,
+  ChevronRight, Circle, CircleAlert, Clock3, Cpu, House, Layers, LogOut, Mail, MessageSquare,
   Mic, NotebookPen, Plus, RefreshCcw, Search, Settings2, ShieldCheck,
   Smartphone, Sparkles, TimerReset, Zap,
 } from 'lucide-react';
@@ -23,6 +23,9 @@ type Props = {
   activeProvider?: Row | null;
   health: any;
   googleIntegration: any;
+  error?: string | null;
+  loading?: boolean;
+  onDismissError?: () => void;
   onNavigate: (section: Section) => void;
   onAsk: (text: string) => void;
   onReminderDone: (reminder: Row) => void;
@@ -70,6 +73,7 @@ function greeting(hour: number) {
 
 export function DesktopHome({
   email, environment, data, heartbeatByDevice, activeProvider, health, googleIntegration,
+  error, loading, onDismissError,
   onNavigate, onAsk, onReminderDone, onQuickNote, onRefresh, onLogout,
 }: Props) {
   const [now, setNow] = useState(() => new Date());
@@ -391,12 +395,14 @@ export function DesktopHome({
         </label>
         <div className="desk-top-actions">
           <span className="desk-date">{WEEKDAYS[now.getDay()]}, {MONTHS[now.getMonth()]} {now.getDate()}</span>
-          <span className="desk-status"><i className={health?.ok ? 'on' : ''} />JARVIS</span>
+          <span className={`desk-status ${loading ? 'syncing' : ''}`} title={loading ? 'Syncing private data' : 'Cloud connected'}><i className={health?.ok ? 'on' : ''} />{loading ? 'SYNCING' : 'JARVIS'}</span>
           <button className="desk-top-avatar" onClick={() => onNavigate('settings')} aria-label="Account">{initial}</button>
         </div>
       </header>
 
       <main className="desk-main">
+        {error && <div className="desk-alert" role="alert"><CircleAlert size={15} /><span>{error}</span><button onClick={onDismissError} aria-label="Dismiss error">Dismiss</button></div>}
+
         <section className="desk-hero">
           <div className="desk-hero-copy">
             <p className="desk-kicker"><span /> PERSONAL DEVICE ECOSYSTEM <span className="desk-kicker-dim">/ {environment}</span></p>

@@ -322,6 +322,9 @@ function JarvisApp({ environment }: { environment: string }) {
     <div className="j-main-wrap">
       <header className="j-topbar"><div className="topbar-left"><button className="j-icon mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><div><p className="j-eyebrow">PERSONAL DEVICE ECOSYSTEM <span>/</span> {sections.find(s => s.id === section)?.label.toUpperCase()}</p><h1>{section === 'overview' ? 'Your command centre' : sections.find(s => s.id === section)?.label}</h1></div></div><div className="top-actions"><Badge color={health?.ok ? 'good' : 'warn'}>{health?.ok ? 'Cloud connected' : 'Cloud check needed'}</Badge><span className="env-pill">{environment}</span><button className="j-icon" title={themeDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setThemeDark(!themeDark)}>{themeDark ? <Sun size={18} /> : <Moon size={18} />}</button><button className="j-icon" title="Refresh data" onClick={() => void load()} disabled={loading}><RefreshCw size={17} className={loading ? 'spin' : ''} /></button></div></header>
       <main className="j-content">
+        {section !== 'overview' && error && <div className="j-alert error global-error"><CircleAlert size={17} /><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
+        {section !== 'overview' && loading && <div className="loading-line"><LoaderCircle className="spin" size={15} />Syncing your private data.</div>}
+
         {section === 'overview' && <DesktopHome
           email={user.email}
           environment={environment}
@@ -330,6 +333,9 @@ function JarvisApp({ environment }: { environment: string }) {
           activeProvider={activeProvider}
           health={health}
           googleIntegration={googleIntegration}
+          error={error}
+          loading={loading}
+          onDismissError={() => setError('')}
           onNavigate={changeSection}
           onAsk={askFromDesktop}
           onReminderDone={r => void setReminderDone(r)}
