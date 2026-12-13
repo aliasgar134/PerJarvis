@@ -57,12 +57,11 @@ function isPrivateLanHostname(hostname: string) {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
-/** Admin-configured LAN llama-server base (e.g. http://192.168.1.145:8080).
+/** Admin-configured LAN llama-server base(s) (e.g. http://192.168.1.145:8080,
+ * or a comma-separated fallback list, fastest first).
  * Server-side env only (never user input), private-LAN http only, so enabling
  * a LAN model cannot become a user-controlled SSRF primitive. */
-export function localAiBaseUrl(): string | null {
-  const raw = process.env.JARVIS_LOCAL_AI_URL?.trim();
-  if (!raw) return null;
+function parseLocalAiBase(raw: string): string | null {
   try {
     const url = new URL(raw);
     if (url.protocol !== 'http:' || url.username || url.password) return null;
@@ -73,9 +72,22 @@ export function localAiBaseUrl(): string | null {
   } catch { return null; }
 }
 
-export async function lanModels(timeoutMs = 2500): Promise<string[]> {
-  const base = localAiBaseUrl();
-  if (!base) return [];
+export function localAiBaseUrls(): string[] {
+  const raw = process.env.JARVIS_LOCAL_AI_URL?.trim();
+  if (!raw) return [];
+  const out: string[] = [];
+  for (const part of raw.split(',')) {
+    const base = parseLocalAiBase(part.trim());
+    if (base && !out.includes(base)) out.push(base);
+  }
+  return out;
+}
+
+export function localAiBaseUrl(): string | null {
+  return localAiBaseUrls()[0] ?? null;
+}
+
+async function lanModelsFor(base: string, timeoutMs: number): Promise<string[]> {
   try {
     const response = await fetch(`${base}/v1/models`, {
       method: 'GET', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
@@ -91,6 +103,14 @@ export async function lanModels(timeoutMs = 2500): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+export async function lanModels(timeoutMs = 2500): Promise<string[]> {
+  for (const base of localAiBaseUrls()) {
+    const models = await lanModelsFor(base, timeoutMs);
+    if (models.length) return models;
+  }
+  return [];
 }
 
 export async function ollamaModels(timeoutMs = 1200): Promise<string[]> {
@@ -113,7 +133,7 @@ export async function ollamaModels(timeoutMs = 1200): Promise<string[]> {
 }
 
 export async function providerReadiness() {
-  const lanBase = localAiBaseUrl();
+  const lanBase = localAiBaseUrls().join(', ') || null;
   const models = lanBase ? await lanModels() : await ollamaModels();
   const pricing = modelRates();
   const paidReady = paidProvidersEnabled() && serverDailyCap() > 0 && serverMonthlyCap() > 0 && serviceRoleConfigured();
@@ -159,31 +179,46 @@ export async function invokeNonBillable(provider: 'mock' | 'ollama', model: stri
     };
   }
 
-  const lanBase = localAiBaseUrl();
-  if (lanBase) {
-    const available = await lanModels();
-    if (!available.includes(model)) throw new Error('That local model is not available on the LAN llama-server. Check JARVIS_LOCAL_AI_URL and that the server is running.');
-    let lanResponse: Response;
-    try {
-      lanResponse = await fetch(`${lanBase}/v1/chat/completions`, {
-        method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120_000),
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...messages], max_tokens: 256, stream: false }),
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'TimeoutError') throw new Error('The LAN local model timed out (tiny on-device model; try a shorter request).');
-      throw new Error('The LAN local llama-server is unavailable.');
+  const lanBases = localAiBaseUrls();
+  if (lanBases.length) {
+    const lanErrors: string[] = [];
+    for (const lanBase of lanBases) {
+      const available = await lanModelsFor(lanBase, 2500);
+      if (!available.includes(model)) {
+        lanErrors.push(`${lanBase}: model not available`);
+        continue;
+      }
+      let lanResponse: Response;
+      try {
+        lanResponse = await fetch(`${lanBase}/v1/chat/completions`, {
+          method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...messages], max_tokens: 256, stream: false }),
+        });
+      } catch (error) {
+        lanErrors.push(error instanceof Error && error.name === 'TimeoutError'
+          ? `${lanBase}: timed out (tiny on-device model; try a shorter request)`
+          : `${lanBase}: unavailable`);
+        continue;
+      }
+      if (!lanResponse.ok) {
+        lanErrors.push(`${lanBase}: HTTP ${lanResponse.status}`);
+        continue;
+      }
+      const lanData: any = await lanResponse.json().catch(() => null);
+      const lanContent = lanData?.choices?.[0]?.message?.content;
+      if (typeof lanContent !== 'string' || !lanContent.trim()) {
+        lanErrors.push(`${lanBase}: empty response`);
+        continue;
+      }
+      return {
+        content: lanContent.slice(0, 30_000),
+        inputTokens: Number.isFinite(lanData?.usage?.prompt_tokens) ? lanData.usage.prompt_tokens : null,
+        outputTokens: Number.isFinite(lanData?.usage?.completion_tokens) ? lanData.usage.completion_tokens : null,
+        costUsd: 0, mode: 'local',
+      };
     }
-    if (!lanResponse.ok) throw new Error(`The LAN local llama-server returned an error (${lanResponse.status}).`);
-    const lanData: any = await lanResponse.json().catch(() => null);
-    const lanContent = lanData?.choices?.[0]?.message?.content;
-    if (typeof lanContent !== 'string' || !lanContent.trim()) throw new Error('The LAN local llama-server returned an empty or unsupported response.');
-    return {
-      content: lanContent.slice(0, 30_000),
-      inputTokens: Number.isFinite(lanData?.usage?.prompt_tokens) ? lanData.usage.prompt_tokens : null,
-      outputTokens: Number.isFinite(lanData?.usage?.completion_tokens) ? lanData.usage.completion_tokens : null,
-      costUsd: 0, mode: 'local',
-    };
+    throw new Error(`No LAN llama-server answered (${lanErrors.join('; ')}). Check JARVIS_LOCAL_AI_URL.`);
   }
 
   const available = await ollamaModels();

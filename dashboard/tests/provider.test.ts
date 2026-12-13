@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { invokeNonBillable, localAiBaseUrl, paidProvidersEnabled, providerReadiness, remoteProvider, serverDailyCap, serverMonthlyCap } from '../lib/assistant/providers.ts';
+import { invokeNonBillable, localAiBaseUrl, localAiBaseUrls, paidProvidersEnabled, providerReadiness, remoteProvider, serverDailyCap, serverMonthlyCap } from '../lib/assistant/providers.ts';
 
 test('mock provider is deterministic, labeled, and never calls an inference service', async () => {
   const response = await invokeNonBillable('mock', 'mock-v1', [{ role: 'user', content: 'hello' }], 'system');
@@ -71,6 +71,28 @@ test('LAN llama-server drives the local provider when JARVIS_LOCAL_AI_URL is set
     assert.equal(answer.mode, 'local');
     assert.equal(answer.inputTokens, 5);
     assert.equal(answer.outputTokens, 2);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (original === undefined) delete process.env.JARVIS_LOCAL_AI_URL; else process.env.JARVIS_LOCAL_AI_URL = original;
+  }
+});
+
+test('LAN local provider falls through a dead host to the next llama-server', async () => {
+  const original = process.env.JARVIS_LOCAL_AI_URL;
+  const oldFetch = globalThis.fetch;
+  process.env.JARVIS_LOCAL_AI_URL = 'http://192.168.1.145:8080, http://192.168.1.110:8080';
+  assert.deepEqual(localAiBaseUrls(), ['http://192.168.1.145:8080', 'http://192.168.1.110:8080']);
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.startsWith('http://192.168.1.145:8080')) throw new Error('connect ECONNREFUSED');
+    if (url === 'http://192.168.1.110:8080/v1/models') return Response.json({ data: [{ id: 'jarvis-local' }] });
+    if (url === 'http://192.168.1.110:8080/v1/chat/completions') return Response.json({ choices: [{ message: { content: 'SECOND HOST OK' } }], usage: { prompt_tokens: 7, completion_tokens: 3 } });
+    throw new Error(`unexpected fetch url: ${url}`);
+  }) as typeof fetch;
+  try {
+    const answer = await invokeNonBillable('ollama', 'jarvis-local', [{ role: 'user', content: 'hello' }], 'system');
+    assert.equal(answer.content, 'SECOND HOST OK');
+    assert.equal(answer.mode, 'local');
   } finally {
     globalThis.fetch = oldFetch;
     if (original === undefined) delete process.env.JARVIS_LOCAL_AI_URL; else process.env.JARVIS_LOCAL_AI_URL = original;
